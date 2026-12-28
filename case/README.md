@@ -8,6 +8,15 @@ The CAD model passed nominal clearance checks and the projects were sliced in Ba
 
 ## Screw-on S2 version
 
+| Print order | 3D preview | Bambu Studio project |
+| --- | --- | --- |
+| 1 · Test the insert offset | [Corner gauge](parts/00-s2-corner.stl) | [00-s2-corner.3mf](bambu/00-s2-corner.3mf) |
+| 2 · Choose this body for the brass inserts | [S2 body](parts/01-body-s2.stl) | [01-body-s2.3mf](bambu/01-body-s2.3mf) |
+| 3 · Close the enclosure | [Back](parts/02-back.stl) | [02-back.3mf](bambu/02-back.3mf) |
+| 4 · Tilt it on a desk | [Both feet](parts/03-feet.stl) | [03-feet.3mf](bambu/03-feet.3mf) |
+
+On a phone, open a 3D preview in the browser. Download the corresponding project with **Download raw file** and open it in Bambu Studio on a computer.
+
 The [S2 body](bambu/01-body-s2.3mf) uses four mounting tabs along two opposite edges. It accepts the original back and feet and keeps the 161.6 mm pocket. Use either this body or the original adhesive version. The small holes in the original **00-fit** gauge are for testing cover screws.
 
 **Print [00-s2-corner](bambu/00-s2-corner.3mf) before the screw-on body.** The two insert centers on the same edge of the reference S2 measure **90 mm apart**. The design centers this pair on a 160 mm edge, placing each center 35 mm from the nearest corner along that edge. The 6 mm inset from the edge is an estimate from a photograph, giving 148 mm between opposite rows. Check the inset with the gauge before committing to a large print. The slots are 9.4 × 5.6 mm.

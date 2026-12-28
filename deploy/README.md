@@ -4,7 +4,7 @@ This setup shares one HTTPS domain with a classic Clockpit protected by HTTP Bas
 
 ## 1. Prepare the Pi
 
-Build and test the program as described in the [project README](../README.md). Stop any other matrix driver. Check that the service account has access to the Pi GPIO devices and utilities. The [startup check](../tools/bonnet-init) verifies the board model, line ownership and pin modes before configuring the outputs.
+Build and test the program using the [setup guide](../docs/setup.md#run-the-simulator). Stop any other matrix driver. Check that the service account has access to the Pi GPIO devices and utilities. The [startup check](../tools/bonnet-init) verifies the board model, line ownership and pin modes before configuring the outputs.
 
 ```sh
 sudo apt install gpiod raspi-utils-core
