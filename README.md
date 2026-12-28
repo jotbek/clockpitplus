@@ -44,16 +44,24 @@ Clockpit+ brings 18 scenes from [Clockpit for Pico W](https://github.com/jotbek/
 | Time and network | Clock, Day cycle, Network address |
 | Motion and geometry | Tunnel 3D, Pulsar 3D, Donut, Spiral, Bounce, Maze, Mandelbrot |
 | Color and simulation | Fire plasma, Game of Life, Matrix rain, Color vortex, Lava, Fireplace, Rainbow, Christmas tree 3D |
-| Clockpit+ originals | Northern lights, Terrain flight, Black hole, Jellyfish, Fireworks over the city, Koi pond, Blue planet, Clockwork, Blue morpho, Lighthouse, Solar journey |
+| Clockpit+ originals | Northern lights, Terrain flight, Black hole, Jellyfish, Fireworks over the city, Koi pond, Blue planet, Aquarium, Blue morpho, Lighthouse, Solar journey |
 | Diagnostics | Device stats |
 
 Choose a favorite, build a slideshow, adjust brightness and speed, rotate the screen or pause a scene. Each scene has a button next to its name on **Control**. Tap it to play a short effect, tap again to restart it. A thin progress bar tracks the effect. Pause freezes the action. The slideshow waits for the effect to finish, and manual navigation clears it.
 
-![Koi pond, Blue planet, Clockwork, Blue morpho and Lighthouse with their interactive effects](docs/new-scenes.gif)
+![Koi pond, Blue planet, Aquarium, Blue morpho and Lighthouse with their interactive effects](docs/new-scenes.gif)
 
 Open **Gallery → Clockpit+** to find the five scenes shown above. For example, select **Lighthouse** and tap **Thunderstorm** on **Control** to see lightning strike the sea. The preview shows the C++ renderer's 64×64 frames before the LED brightness and color conversion.
 
 Tap the preview label to switch modes. **Live** targets 25 FPS, **Lite** targets 6 FPS, **Eco** updates every two seconds and **Off** stops preview traffic. Browsers that report a data saver preference start in Lite. The choice is saved on this browser. Live uses losslessly compressed batches of recent frames. It skips old frames on slow connections. The preview stops when the tab is hidden. None of these modes changes the animation rate or panel timing on the Pi.
+
+### Aquarium
+
+<img src="docs/aquarium.gif" width="256" alt="Fish chase each other around a reef, then take cover as a shark passes overhead">
+
+Watch the butterflyfish and its red companion take turns leading the chase. Look for an angelfish, a school of tiny neon fish, a pufferfish, a shy octopus, a waving crab and a snail crossing the sand. The clam opens to reveal a pearl. The animals move on different schedules.
+
+Tap **Shark!** to scatter the school. The two lead fish retreat to the grotto and the kelp, the clam closes and the crab buries itself. After eight seconds at 1× the reef returns to its regular rhythm. The automatic clock stays above the seabed. Aquarium replaces Clockwork and retains the storage ID `clockwork` to preserve playlists, favorites and effect timers.
 
 ### Solar journey
 
@@ -71,7 +79,7 @@ The timer runs on the Pi with the browser closed. It starts disabled. A manual p
 
 ### Interactive effects
 
-At normal speed each effect runs for five seconds, except **Boost** and **Next planet** (four seconds) and **Open portal** (7.7 seconds). The clock overlay and orientation still apply. The device pages use live readings and show dashes for missing data.
+At normal speed each effect runs for five seconds, except **Boost** and **Next planet** (four seconds), **Open portal** (7.7 seconds) and **Shark!** (eight seconds). The clock overlay and orientation still apply. The device pages use live readings and show dashes for missing data.
 
 | Scene | Button | What changes |
 | --- | --- | --- |
@@ -99,7 +107,7 @@ At normal speed each effect runs for five seconds, except **Boost** and **Next p
 | Fireworks over the city | Finale | A heart-shaped shell opens over a volley of fireworks and their reflections. |
 | Koi pond | Feeding time | Two koi dart toward falling food and send ripples across the pond. |
 | Blue planet | Launch | A rocket lifts off and orbits the rotating planet above the clouds. |
-| Clockwork | Exploded view | The gears lift out of the watch, turn in space and settle back into place. |
+| Aquarium | Shark! | Fish take cover and a shark swims across the reef. |
 | Blue morpho | Butterfly swarm | The wings change color as a swarm of tiny butterflies takes flight. |
 | Lighthouse | Thunderstorm | Rain and lightning sweep across the sea as the beacon turns. |
 | Solar journey | Next planet | The camera flies through a burst of starlight to the next planet. |

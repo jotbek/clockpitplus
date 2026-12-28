@@ -103,8 +103,8 @@ ClockBounds drawClock(Frame& f,const std::tm& time,const std::string& id,const C
         return {8,7+pad,48,29+d.h};
     }
     if(split){
-        // Solar journey reserves its bottom edge for the planet name.
-        const int x=62-d.pair(),y=id=="solar"?2:62-d.h;
+        // Keep planet captions and the aquarium floor visible.
+        const int x=62-d.pair(),y=(id=="solar" || id=="clockwork")?2:62-d.h;
         face.shade(0,0,d.pair()+4,d.h+4);
         face.shade(x-2,y-2,d.pair()+4,d.h+4);
         face.pair(2,2,time.tm_hour,hours);

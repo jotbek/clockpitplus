@@ -96,6 +96,28 @@ void new_scenes() {
     }
 }
 
+void aquarium_life(){
+    const auto *fish=moduleFor("clockwork");
+    check(fish && std::string(fish->en)=="Aquarium" && std::string(fish->action)=="shark",
+          "existing Clockwork playlists open Aquarium");
+    Input in;in.id=fish->id;
+    Frame before,diving,after;
+    in.ms=4000;aquarium(before,in);
+    in.boost_ms=4000;aquarium(diving,in);
+    int whiteBelly=0,empty=0;
+    for(int x=0;x<64;x++)for(int y=16;y<39;y++){
+        whiteBelly+=same(diving.get(x,y),{190,240,255});
+        empty+=same(before.get(x,y),{});
+    }
+    check(whiteBelly>42 && empty>550,"shark silhouette and dark swimming space");
+    in.boost_ms=fish->duration_ms;aquarium(after,in);
+    check(before.data==after.data,"fish return to the undisturbed timeline");
+    auto overlay=before;
+    drawClock(overlay,{},"clockwork",ClockStyle{});
+    for(int y=40;y<64;y++)for(int x=0;x<64;x++)
+        check(same(overlay.get(x,y),before.get(x,y)),"automatic clock leaves the crab visible");
+}
+
 void interactions() {
     App app;
     Renderer renderer(app);
@@ -1015,6 +1037,7 @@ int self_test() {
         studio();
         festive();
         new_scenes();
+        aquarium_life();
         telemetry();
         panel();
         fault_handling<hub75::ShiftClock::timed>();

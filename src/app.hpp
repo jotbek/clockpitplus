@@ -42,7 +42,8 @@ inline constexpr Module modules[]={
     {"skyline","Noc nad miastem","Fireworks over the city","plus","finale","Finale","Finał"},
     {"koi","Staw z karpiami koi","Koi pond","plus","feed","Feeding time","Karmienie"},
     {"planet","Błękitna planeta","Blue planet","plus","launch","Launch","Start rakiety"},
-    {"clockwork","Mechanizm zegarka","Clockwork","plus","explode","Exploded view","Rozłóż zegarek"},
+    // Keep the storage ID so playlists, device settings and browser favorites survive the replacement.
+    {"clockwork","Akwarium","Aquarium","plus","shark","Shark!","Rekin!",8000},
     {"butterfly","Motyl Morpho","Blue morpho","plus","flutter","Butterfly swarm","Rój motyli"},
     {"lighthouse","Latarnia morska","Lighthouse","plus","storm","Thunderstorm","Burza"},
     {"solar","Układ Słoneczny","Solar journey","plus","jump","Next planet","Kolejna planeta",4000},
