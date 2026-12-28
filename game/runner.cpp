@@ -27,6 +27,7 @@ using namespace std::chrono_literals;
 namespace fs=std::filesystem;
 Packet packet;
 const LedTone ledTone;
+Contrast contrast;
 Pad pad;
 const char *base=nullptr,*save=nullptr;
 bool done=false,gotVideo=false;
@@ -155,7 +156,8 @@ void video(const void *src,unsigned w,unsigned h,std::size_t pitch){
             packet.led[i+2]=light(blue[x],31);
         }
     }
-    ledTone.apply(packet.led);
+    if(pad.tone==0)contrast.apply(packet.led);
+    if(pad.tone==1)ledTone.apply(packet.led);
 }
 template<class T>T load(void *lib,const char *name){
     auto p=reinterpret_cast<T>(dlsym(lib,name));
@@ -208,6 +210,7 @@ void run(const fs::path& wad){
             lastPad=now;
             pad.pressed|=incoming.pressed | (incoming.held & ~pad.held);
             pad.held=incoming.held;pad.paused=incoming.paused;
+            pad.tone=incoming.tone;
         }
         if(done || now-lastPad>12s)break;
         if(now-lastPad>350ms)pad.held=pad.pressed=0;

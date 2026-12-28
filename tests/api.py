@@ -474,7 +474,7 @@ class SimulatorAPI(unittest.TestCase):
                 data = dict(op="sync", id=owner["id"], seq=1, held=0, pressed=0,
                             paused=False, quality=1, sound=True, after=0)
                 for bad in (dict(quality=3), dict(after=-1), dict(seq=False), dict(pressed=65536),
-                            dict(held=-1), dict(sound="1"), dict(paused=1), dict(other=0)):
+                            dict(held=-1), dict(sound="1"), dict(paused=1), dict(tone=3), dict(other=0)):
                     self.request(game, {**data, **bad}, 400)
                 self.request(game, {**data, "id": "no"}, 409)
                 deadline = time.monotonic() + 6

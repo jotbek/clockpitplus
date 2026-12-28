@@ -88,6 +88,11 @@ async function test(){
     console.log('Sound and picture',audio);
     assert(audio.samples>16000&&audio.active>0&&audio.peak>.01&&audio.peak<=1);
     assert(audio.images>=20&&audio.lead<.35);
+    for(const level of ['Bright','Original','Contrast']){
+      await p.locator('#gameTone').tap();
+      assert.equal(await p.locator('#gameTone').textContent(),'LED · '+level);
+      await p.waitForTimeout(140);
+    }
     await p.locator('#gameSound').tap();
     const muted=await p.evaluate(()=>report.samples);
     await p.waitForTimeout(300);

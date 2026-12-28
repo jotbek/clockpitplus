@@ -412,17 +412,18 @@ void serve(App& a,int port,const std::string& state_file) {
                 a.player.stop();a.recent.clear();a.plan();r.status=204;return;
             }
             check(op=="sync" || op=="input");
-            keys(body,{"op","id","seq","held","pressed","paused","after","quality","sound"});
+            keys(body,{"op","id","seq","held","pressed","paused","after","quality","sound","tone"});
             const auto sequence=integer(body.at("seq"),1,2147483647);
             const auto held=integer(body.at("held"),0,65535);
             const auto pressed=integer(body.at("pressed"),0,65535);
             const auto paused=body.at("paused").get<bool>();
+            const auto tone=body.contains("tone")?integer(body.at("tone"),0,2):0;
             const auto after=op=="sync"?integer(body.at("after"),0,2147483647):0;
             const auto quality=op=="sync"?integer(body.at("quality"),0,2):0;
             const bool sound=op=="sync" && body.at("sound").get<bool>();
             std::unique_lock<std::mutex> lock(a.guard);
             if(!a.player.owns(id)){r.status=409;return;}
-            a.player.control(sequence,held,pressed,paused);
+            a.player.control(sequence,held,pressed,paused,tone);
             if(op=="input"){r.status=204;return;}
             const auto batch=a.player.since(after);
             const int fps=int(a.player.rate()+.5);

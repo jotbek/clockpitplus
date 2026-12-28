@@ -32,7 +32,7 @@ public:
     double rate()const{return measured;}
     const Packet* latest()const{return count?history[serial%capacity].get():nullptr;}
     std::string start();
-    void control(unsigned sequence,std::uint16_t held,std::uint16_t pressed,bool pause);
+    void control(unsigned sequence,std::uint16_t held,std::uint16_t pressed,bool pause,int tone);
     Batch since(std::uint32_t after)const;
     void tick(Clock::time_point now);
     void stop();

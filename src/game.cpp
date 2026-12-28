@@ -95,7 +95,7 @@ void Player::stop(){
     }
     reap();
 }
-void Player::control(unsigned sequence,std::uint16_t held,std::uint16_t pressed,bool pause){
+void Player::control(unsigned sequence,std::uint16_t held,std::uint16_t pressed,bool pause,int tone){
     if(!active() || sequence<=inputId)return;
     inputId=sequence;
     const auto now=Clock::now();
@@ -104,6 +104,7 @@ void Player::control(unsigned sequence,std::uint16_t held,std::uint16_t pressed,
     pad.held=pause?0:held;
     pad.pressed=pause?0:std::uint16_t(pad.pressed|pressed);
     pad.paused=pause;
+    pad.tone=std::uint16_t(tone);
     if(send(fd,&pad,sizeof pad,MSG_NOSIGNAL|MSG_DONTWAIT)==sizeof pad)pad.pressed=0;
 }
 void Player::tick(Clock::time_point now){

@@ -42,6 +42,7 @@
 .gameBottom {grid-area:bottom;justify-content:center}
 #gameKeys {font-size:12px;color:var(--muted);margin:0 auto}
 #gameQuality {min-width:100px}
+#gamePad #gameTone {color:#ffb890}
 .gameScreen {
   grid-area:screen;min-height:0;min-width:0;position:relative;display:grid;place-items:center;
   container-type:size;border-radius:14px;background:#060709;box-shadow:0 0 0 1px #333844,0 10px 24px #0004;overflow:hidden
@@ -96,6 +97,14 @@
   #gameLaunchNote {display:none}
   .gameTop {gap:5px}
   #gamePad #gameSound {font-size:12px;padding:0 7px}
+  .gameBottom {gap:5px}
+  #gamePad .gameBottom button {font-size:11.5px;padding:0 6px}
+  #gamePad #gameQuality {min-width:0}
+  #gamePad #gameFull {width:38px}
+}
+@media (min-width:351px) and (max-width:485px) {
+  #gamePad .gameBottom button {font-size:12px;padding:0 8px}
+  #gamePad #gameQuality {min-width:0}
 }
 @media (orientation:landscape) and (min-width:490px) {
   #gamePad {--pad:min(22vw,calc(100dvh - 163px),220px)}

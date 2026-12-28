@@ -17,6 +17,8 @@ Use your own licensed `doom2.wad` or the free [Freedoom: Phase 2](https://freedo
 
 **Smooth** shows recent 160×100 frames on the phone. **Detail** sends the latest 320×200 picture for small text. **LED only** keeps the controls and sound active while using less bandwidth. The rate in the header is the game rate on the Pi. The time in milliseconds measures a round trip for controls, pictures and sound.
 
+Tap **LED · Contrast** to cycle between adaptive contrast, brighter shadows and the original signal. The selection stays on this phone and changes only the physical game picture. The global brightness slider and the regular animations keep their settings.
+
 ## Optional setup
 
 The clock and simulator work without a player. Build the player on Linux with the [clock dependencies](../docs/setup.md#run-the-simulator), Git, Python 3, GCC, tar and binutils. Run from the project root as the account that runs Clockpit+. Use one build job on a Zero 2 W.

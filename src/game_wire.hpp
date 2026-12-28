@@ -11,7 +11,7 @@ inline constexpr int width=320, height=200, sampleRate=16000;
 inline constexpr unsigned maxSamples=1024;
 struct Pad {
     std::uint16_t held=0, pressed=0;
-    std::uint32_t paused=0;
+    std::uint16_t paused=0,tone=0;
 };
 struct Packet {
     std::uint32_t seq=0, samples=0;
