@@ -65,6 +65,14 @@ Moduł **Device stats** pokazuje po angielsku dziewięć ekranów na matrycy i w
 
 [Enkoder](src/hub75_frame.hpp) dzieli wiersze na grupy do 80 składowych RGB jednocześnie, stosuje dwie płaszczyzny PWM i przenosi błąd kwantyzacji między przebiegami. [Sterownik](src/panel.cpp) oddziela renderowanie od skanowania. W próbie na Pi Zero 2 W Tunel osiągnął około 50 kl./s i 68 Hz. Pełnoekranowe Tęcza i Kolorowy wir wymagały więcej przesłań na wiersz i osiągnęły około 37–38 kl./s. Limit składowych jest ograniczeniem programowym. Rzeczywisty pobór prądu zależy od sprzętu i wymaga pomiaru.
 
+## Diagnostyka wygaszenia
+
+W zakładce **Pomiary → Wyświetlacz** licznik „Błędy skanowania” pokazuje liczbę odrzuconych przebiegów od startu procesu. Te same informacje udostępnia `api/state` w polach `stats.scan_errors` i `stats.panel_fault`. Podgląd WWW pochodzi z bufora grafiki, więc sam podgląd nie potwierdza świecenia diod.
+
+Jeżeli sterownik wykryje pojedynczy brak wysokiego poziomu CLK przy przesuwaniu danych, wygasza wyjście i odrzuca bieżący skan. Po sprawdzeniu trybu pinów i stabilnego stanu wygaszenia kolejny skan zaczyna od początku. Ponowny błąd w ciągu 5 s, błąd innej linii, nieprawidłowa klatka lub niestabilny stan spoczynkowy blokują wyjście do restartu usługi. Panel WWW pozostaje dostępny i pokazuje ostrzeżenie.
+
+W razie blokady sprawdź `journalctl -b -u clockpitplus -n 40`. Wpis HUB75 podaje fazę skanowania, współrzędne i różnicę między oczekiwanym a odczytanym stanem linii BCM. Przykładowo `xor=00020000` wskazuje GPIO 17 (CLK). Przed sprawdzaniem przewodów zamknij system i odłącz zasilanie. Po usunięciu przyczyny można uruchomić sterownik ponownie poleceniem `sudo systemctl restart clockpitplus`.
+
 ## Licencja
 
 [MIT](LICENSE). Projekt bazuje na [jotbek/clockpit](https://github.com/jotbek/clockpit).

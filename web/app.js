@@ -330,6 +330,7 @@ function sync() {
   $('connection').classList.toggle('online',online);
   put('connected',online?'Online':connecting?tr('Łączenie…','Connecting…'):'Offline');
   $('lost').hidden=online||connecting;
+  $('panelFault').hidden=!online||state?.stats?.panel_fault!==true;
   put('lostMessage',tr('Brak połączenia z matrycą. Ponawiam próbę…','Disconnected from the display. Retrying…'));
   $('devices').hidden=!switchAvailable();
   if(switchAvailable())$('classic').href=state.classic_url;
@@ -901,7 +902,8 @@ function renderStats() {
     [tr('Moduł','Module'),playingName()],
     [tr('Jasność','Brightness'),pct(state.brightness)+' · '+state.brightness+'/255'],
     [tr('Klatki','Frames'),num(stats.frames,0)],
-    [tr('Pominięte','Skipped'),num(stats.skipped,0)]
+    [tr('Pominięte','Skipped'),num(stats.skipped,0)],
+    [tr('Błędy skanowania','Scan errors'),num(stats.scan_errors,0)]
   ],tr('Kanały LED to szczytowa liczba świecących składowych RGB w parze wierszy. Limit wynosi 80.',
        'LED channels show the peak number of lit RGB components in a pair of rows. The limit is 80.'));
   group('cpu','Raspberry Pi','Raspberry Pi',[

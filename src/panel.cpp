@@ -1,7 +1,7 @@
 // Pi Zero 2 W + single Adafruit RGB Matrix Bonnet, 64x64 HUB75E.
 // The renderer and scan loop own separate frames. Publish at scan boundaries.
 #include "app.hpp"
-#include "hub75_frame.hpp"
+#include "hub75_scan.hpp"
 #include <condition_variable>
 #include <csignal>
 #include <cstdio>
@@ -75,51 +75,8 @@ struct Exchange {
 };
 
 struct Counters {
-    unsigned long long pulses=0,clocks=0;
     unsigned frames=0,scans=0,peak=0,repeats=0;
 };
-
-// Keep OE inactive throughout shifting and latching. Never sleep while lit.
-// All DATA, address and clock levels checked before enabling a row.
-bool scan(Bus &b, const hub75::Frame &f, int ns, Counters &counts) {
-    for (int y=0;y<ROWS && !quitting;++y) {
-        const Word addr=address(y);
-        b.set(OE);
-        b.clear(ADDR|CLK|LAT|DATA);
-        b.set(addr);
-        delay_ns(1000);
-        for (int p=0;p<PLANES;++p) {
-            const Row &row=f.rows[p][y];
-            for (int k=0;k<row.parts();++k) {
-                for (Word data:row.mask[k]) {
-                    b.clear(DATA&~data);
-                    if (data) b.set(data);
-                    delay_ns(500);
-                    b.set(CLK);
-                    delay_ns(450);
-                    if (b.level()!=(addr|OE|CLK|data)) return false;
-                    b.clear(CLK);
-                    delay_ns(250);
-                }
-                b.clear(DATA);
-                b.set(LAT);
-                delay_ns(1000);
-                if (b.level()!=(addr|OE|LAT)) return false;
-                b.clear(LAT);
-                delay_ns(1200);
-                if (b.level()!=(addr|OE)) return false;
-                if (ns && !quitting) {
-                    b.clear(OE);
-                    delay_ns(ns<<p);
-                    b.set(OE);
-                }
-                ++counts.pulses;
-                counts.clocks+=SIDE;
-            }
-        }
-    }
-    return true;
-}
 
 static int play(App& app,Bus *bus) {
     if(bus) {bus->blank();pin_thread(2);}
@@ -129,7 +86,7 @@ static int play(App& app,Bus *bus) {
     Counters stats;
     int last=-1, reports=0;
     auto mark=q.start,sim_deadline=q.start;
-    bool ok=true;
+    ScanGuard safety;
     double prep=0,total_ms=0;
     while(!quitting && !app.stop) {
         if(!q.take(front,prep)){
@@ -146,15 +103,29 @@ static int play(App& app,Bus *bus) {
             sim_deadline+=milliseconds(10);
             if(sim_deadline<Clock::now())sim_deadline=Clock::now();
             std::this_thread::sleep_until(sim_deadline);
+        }else if(safety.locked) {
+            // Keep the API, diagnostics and preview running with OE inactive.
+            std::this_thread::sleep_for(milliseconds(20));
         }else if(!front->pulses) {
             bus->blank();
             std::this_thread::sleep_for(milliseconds(14));
         }else {
             // Sparse pages need a ceiling too. A short frame would otherwise
             // concentrate the same LED pulses in a much shorter time.
-            const auto deadline=Clock::now()+milliseconds(11);
-            if(front->peak>PEAK || !scan(*bus,*front,2000,stats)){ok=false;break;}
-            ++stats.scans;
+            const auto start=Clock::now();
+            const auto deadline=start+milliseconds(11);
+            ScanFault fault;
+            const auto result=safety.refresh(*bus,*front,quitting,fault,start);
+            if(result==Result::displayed){
+                ++stats.scans;
+            }else{
+                fault.report();
+                std::fprintf(stderr,"HUB75 %s, errors=%llu, idle=%08x\n",
+                    safety.locked?"locked blank":"scan discarded",safety.errors,bus->level());
+                std::lock_guard<std::mutex> lock(app.guard);
+                app.stats.scan_errors=safety.errors;
+                app.stats.panel_fault=safety.locked;
+            }
             if(Clock::now()<deadline)std::this_thread::sleep_until(deadline);
         }
         const auto now=Clock::now();
@@ -163,14 +134,14 @@ static int play(App& app,Bus *bus) {
             {
                 std::lock_guard<std::mutex> lock(app.guard);
                 auto &s=app.stats;
-                s.fps=stats.frames/dt;
-                s.scan_hz=stats.scans/dt;
-                s.peak_channels=stats.peak;
+                s.fps=safety.locked?0:stats.frames/dt;
+                s.scan_hz=safety.locked?0:stats.scans/dt;
+                s.peak_channels=safety.locked?0:stats.peak;
                 s.render_ms=total_ms/std::max(1u,stats.frames);
-                s.frames+=stats.frames;
+                if(!safety.locked)s.frames+=stats.frames;
                 s.skipped+=stats.repeats;
             }
-            if(++reports%60==1)
+            if(++reports%60==1 && !safety.locked)
                 std::printf("render %.1f fps, scan %.1f Hz, peak %u, repeats %u\n",
                     stats.frames/dt,stats.scans/dt,stats.peak,stats.repeats);
             mark=now;stats=Counters{};total_ms=0;
@@ -178,8 +149,8 @@ static int play(App& app,Bus *bus) {
     }
     if(bus)bus->blank();
     q.finish();render.join();
-    if(!ok || (bus && bus->level()!=OE)){
-        std::fprintf(stderr,"GPIO readback mismatch or frame error. Blanked output.\n");
+    if(bus && bus->level()!=OE){
+        std::fprintf(stderr,"HUB75 output not idle after shutdown.\n");
         return 9;
     }
     return 0;

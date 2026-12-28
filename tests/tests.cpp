@@ -1,5 +1,5 @@
 #include "app.hpp"
-#include "hub75_frame.hpp"
+#include "hub75_scan.hpp"
 
 #include <cstdio>
 #include <set>
@@ -253,6 +253,65 @@ void telemetry() {
     check(first!=last && last==checksum(renderer.render(t+71900ms)), "scroll and hold end of IP");
 }
 
+// Inject a missing rising edge, without ever touching the Pi GPIO.
+struct TestBus {
+    hub75::Word pins=hub75::OE, mismatch=hub75::CLK;
+    int enables=0,latches=0;
+    bool badMode=false,stuck=false;
+    void set(hub75::Word mask){
+        pins|=mask;
+        if(mask&hub75::LAT)++latches;
+    }
+    void clear(hub75::Word mask){
+        pins&=~mask;
+        if(mask&hub75::OE)++enables;
+    }
+    hub75::Word level() const {
+        return (pins&hub75::CLK)?pins^mismatch:pins;
+    }
+    void blank(){pins=hub75::OE|(stuck?hub75::LAT:0);}
+    bool ready() const {return !badMode;}
+};
+
+void fault_handling() {
+    hub75::Encoder encoder;
+    hub75::Frame packed;
+    Frame source;
+    source.set(0,0,{255,0,0});
+    encoder.encode(source.data,0,packed);
+    hub75::ScanGuard guard;
+    hub75::ScanFault fault;
+    using hub75::Result;
+    TestBus bus;
+    const auto now=Time::now();
+    volatile std::sig_atomic_t stop=0;
+    check(guard.refresh(bus,packed,stop,fault,now)==Result::dropped,"discard incomplete shift");
+    check(bus.level()==hub75::OE && !bus.enables && !bus.latches && guard.errors==1 &&
+          fault.column==0 && (fault.expected^fault.actual)==hub75::CLK,"blank before latch");
+    bus.mismatch=0;
+    check(guard.refresh(bus,packed,stop,fault,now+12ms)==Result::displayed &&
+          bus.enables==2 && bus.latches==2,"restart whole scan");
+    bus.mismatch=hub75::CLK;
+    check(guard.refresh(bus,packed,stop,fault,now+6s)==Result::dropped,"isolated missed clock");
+    check(guard.refresh(bus,packed,stop,fault,now+7s)==Result::locked,"repeated clock fault");
+    bus.mismatch=0;
+    check(guard.refresh(bus,packed,stop,fault,now+20s)==Result::locked && bus.enables==2,
+          "never resume after a persistent fault");
+    for (auto error : {hub75::OE,hub75::RED,hub75::LAT,hub75::ADDR}) {
+        TestBus fake; fake.mismatch=error;
+        check(hub75::ScanGuard{}.refresh(fake,packed,stop,fault,now)==Result::locked &&
+              !fake.enables,"only a missing clock is recoverable");
+    }
+    for(bool badMode : {false,true}){
+        TestBus fake; fake.badMode=badMode; fake.stuck=!badMode;
+        check(hub75::ScanGuard{}.refresh(fake,packed,stop,fault,now)==Result::locked,
+              "unstable bus cannot resume");
+    }
+    packed.peak=hub75::PEAK+1;
+    check(hub75::ScanGuard{}.refresh(bus,packed,stop,fault,now)==Result::locked &&
+          bus.enables==2,"reject invalid frame before scan");
+}
+
 void panel() {
     hub75::Encoder encoder;
     hub75::Frame packed;
@@ -296,6 +355,7 @@ int self_test() {
         new_scenes();
         telemetry();
         panel();
+        fault_handling();
         std::printf("PASS  %zu scenes, controls, studio, telemetry and HUB75 encoder\n",
                     std::size(modules));
         return 0;

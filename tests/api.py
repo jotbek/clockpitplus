@@ -121,6 +121,8 @@ class SimulatorAPI(unittest.TestCase):
         self.assertEqual(info["classic_url"], "")
         self.assertEqual(info["stats"]["driver"], "Simulator")
         self.assertIsNone(info["stats"]["scan_hz"])
+        self.assertIs(info["stats"]["panel_fault"], False)
+        self.assertEqual(info["stats"]["scan_errors"], 0)
         self.assertIsNone(info["stats"]["input_v"])
         for path in ("/", "/app.js", "/app.css", "/studio.js"):
             self.assertTrue(self.request(path), path)

@@ -51,7 +51,8 @@ struct Settings {
 struct Stats {
     double fps=0,scan_hz=0,render_ms=0;
     unsigned peak_channels=0;
-    std::uint64_t frames=0,skipped=0;
+    std::uint64_t frames=0,skipped=0,scan_errors=0;
+    bool panel_fault=false;
 };
 struct Clip {
     std::vector<Frame> frames;

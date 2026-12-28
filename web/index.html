@@ -64,6 +64,10 @@
           <button class="iconBtn" id="power" data-device data-icon="power" data-label="Włącz lub wyłącz ekran|Toggle screen"></button>
         </div>
       </div>
+      <div id="panelFault" class="warning row" role="status" hidden>
+        <i data-icon="shield"></i>
+        <span data-en="GPIO protection blanked the display. Web controls are still connected.">Zabezpieczenie GPIO wygasiło matrycę. Panel sterowania nadal ma połączenie z urządzeniem.</span>
+      </div>
       <div id="stage">
         <div id="case"><canvas width="512" height="512" id="display" data-label="Podgląd matrycy 64 × 64|64 × 64 matrix preview"></canvas></div>
         <span id="displayMessage"></span>
