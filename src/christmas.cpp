@@ -250,11 +250,11 @@ struct Tree {
     }
     void background(Frame &f)const{
         // A pool of reflected light on blue ice below the gifts.
-        for(int y=0;y<64;y++)for(int x=0;x<64;x++){
+        f.clear();
+        for(int y=50;y<64;y++)for(int x=0;x<64;x++){
             const float dx=x-31.5f,dy=y-56.5f;
-            const float sky=unit(1-(dx*dx+(y-26.f)*(y-26.f))*.00067f);
             const float ice=unit(1-.00114f*dx*dx-.023f*dy*dy);
-            f.set(x,y,{4+6*sky+56*ice,5+15*sky+98*ice,17+33*sky+151*ice});
+            f.set(x,y,{56*ice,98*ice,151*ice});
         }
         const float y=6.1f+.28f*std::cos(t*tau/3);
         for(int j=0;j<19;j++)for(int x=21;x<43;x++){

@@ -4,6 +4,7 @@
 #include "pwm_gpio.hpp"
 
 #include <cstdio>
+#include <cstring>
 #include <set>
 #include <stdexcept>
 
@@ -132,6 +133,7 @@ void festive(){
     app.choose("santree");
     const auto first=renderer.render(t);
     const auto turn=renderer.render(t+3750ms);
+    check(lit(first)<2800 && lit(turn)<2800,"Christmas tree has a true black backdrop");
     int motion=0;
     for(int x=12;x<52;x++)for(int y=15;y<51;y++){
         const auto a=first.get(x,y),b=turn.get(x,y);
@@ -525,17 +527,33 @@ void panel() {
     for (const auto& plane : packed.rows)
         check(plane[5].mask[0][13]==channels, "upper/lower half RGB mapping");
     source.clear();
-    source.set(8,6,{137,137,137});
+    source.rect(0,0,16,16,{137,137,137});
     unsigned sum = 0;
-    for (int n = 0; n < 256; ++n) {
-        encoder.encode(source.data,n,packed);
+    encoder.encode(source.data,0,packed);
+    for (int y=0;y<16;++y)for(int x=0;x<16;++x){
         for (int p = 0; p < hub75::PLANES; ++p) {
-            auto mask = packed.rows[p][6].mask[0][8];
+            auto mask = packed.rows[p][y].mask[0][x];
             check(!mask || __builtin_popcount(mask)==3, "neutral grey dither");
             if (mask) sum += 1u << p;
         }
     }
-    check(sum==encoder.curve[137], "dither energy over 256 scans");
+    check(sum==encoder.curve[137], "dither energy across a complete spatial tile");
+    check(std::set<int>(std::begin(encoder.rank),std::end(encoder.rank)).size()==256,
+          "every spatial rank occurs exactly once");
+    // The test backdrop used to produce crawling red, green and blue specks.
+    // Compare the actual shift masks, independent of the frame timestamp.
+    source.clear({4,5,17});
+    source.rect(2,2,43,30,{7,12,32});
+    source.rect(12,21,24,17,{199,23,152});
+    hub75::Frame still;
+    for(int brightness:{1,39,255,510}){
+        encoder.encode(source.data,0,still,brightness,160);
+        for(int n=1;n<=128;++n){
+            encoder.encode(source.data,n,packed,brightness,160);
+            check(std::memcmp(still.rows,packed.rows,sizeof packed.rows)==0 &&
+                  still.pulses==packed.pulses,"unchanged pixels cannot flicker between scans");
+        }
+    }
     for (int cap:{20,30,40,60,80,160}) {
         int previous=0;
         for(int level=0;level<=hub75::brightnessLimit(cap);++level) {
@@ -548,19 +566,19 @@ void panel() {
         check(previous==cap,"full brightness uses configured OE duration");
     }
     source.clear();
-    source.set(0,0,{255,0,0});
-    source.set(1,0,{0,255,0});
-    source.set(2,0,{0,0,255});
+    source.rect(0,0,16,16,{255,0,0});
+    source.rect(16,0,16,16,{0,255,0});
+    source.rect(32,0,16,16,{0,0,255});
     for(int brightness:{0,1,26,39,62,64,127,254,255,256,320,383,509,510}){
         int hits[3]{},energy[3]{};
         const int ticks=hub75::exposureTicks(brightness,160);
-        for(int n=0;n<128;++n){
-            encoder.encode(source.data,n,packed,brightness,160);
-            check(hub75::valid(packed),"dimmed frame validation");
+        encoder.encode(source.data,0,packed,brightness,160);
+        check(hub75::valid(packed),"dimmed frame validation");
+        for(int y=0;y<16;y++)for(int x=0;x<16;x++){
             for(int c=0;c<3;++c){
                 int weight=0;
                 for(int p=0;p<2;++p){
-                    const auto channel=packed.rows[p][0].mask[0][c];
+                    const auto channel=packed.rows[p][y].mask[0][x+16*c];
                     check(!channel || channel==hub75::bit(hub75::lines[c]),"preserve RGB separation");
                     if(channel)weight+=1<<p;
                 }
@@ -569,8 +587,8 @@ void panel() {
             }
         }
         for(int c=0;c<3;++c){
-            check(std::abs(energy[c]-128*3*80*brightness/255.)<=ticks+1,"linear global dimming");
-            if(brightness>=26)check(hits[c]==128,"saturated bars stay visible on every scan");
+            check(std::abs(energy[c]-256*3*80*brightness/255.)<=ticks+1,"linear global dimming");
+            if(brightness>=26)check(hits[c]==256,"saturated bars retain all pixels");
             if(!brightness)check(!hits[c],"zero brightness remains dark");
         }
     }
