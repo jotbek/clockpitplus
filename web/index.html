@@ -9,12 +9,14 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff7848'/%3E%3Cpath d='M16 7v9l6 4' stroke='%23100e0d' stroke-width='4' fill='none'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="game.css">
+  <link rel="stylesheet" href="atlas.css">
   <script defer src="app.js"></script>
   <script defer src="studio.js"></script>
   <script defer src="youtube.js"></script>
   <script defer src="media.js"></script>
   <script defer src="clock.js"></script>
   <script defer src="game.js"></script>
+  <script defer src="atlas.js"></script>
 </head>
 <body>
 <div id="devices" hidden>
@@ -97,6 +99,10 @@
         <button data-visit="feed" data-device><i data-icon="fish"></i><span data-pl="Karm">Feed</span></button>
         <button data-visit="jellies" data-device><i data-icon="jelly"></i><span data-pl="Meduzy">Jellies</span></button>
         <button data-visit="turtles" data-device><i data-icon="turtle"></i><span data-pl="Żółwie">Turtles</span></button>
+      </div>
+      <div id="atlasEntry" hidden>
+        <button id="atlasLaunch" class="tinted" data-device aria-haspopup="dialog"><i data-icon="atlas"></i><span data-pl="Otwórz mapę">Open map</span><i class="end" data-icon="arrow"></i></button>
+        <button id="atlasResume" class="subtle" data-device hidden data-pl="Wznów lot">Resume tour</button>
       </div>
       <button id="gameLaunch" data-device aria-haspopup="dialog" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h10c3 0 4 5 5 12q-1 5-6-1H8q-5 6-6 1C3 10 4 5 7 5ZM8 9v5m-2.5-2.5h5m5-.5v.1m3-2v.1"/></svg>
@@ -469,6 +475,58 @@
     </div>
   </section>
 </main>
+<dialog id="atlasPanel" aria-labelledby="atlasTitle">
+  <div id="atlasHead">
+    <i data-icon="atlas"></i><h2 id="atlasTitle">Atlas</h2>
+    <span id="atlasStatus" role="status"></span>
+    <button id="atlasClose" class="iconBtn" autofocus data-icon="close" data-label="Zamknij mapę|Close map"></button>
+  </div>
+  <div id="atlasSearch">
+    <form id="atlasForm" role="search">
+      <input type="search" id="atlasAddress" autocomplete="off" spellcheck="false" maxlength="155" enterkeyhint="search" required data-label="Ulica, miasto lub współrzędne|Street, city or coordinates">
+      <button id="atlasSubmit" class="primary" data-icon="search" data-label="Szukaj|Search"></button>
+    </form>
+    <div id="atlasChoices" hidden></div>
+    <p id="atlasMessage" role="status" hidden></p>
+  </div>
+  <div id="atlasMain">
+    <div id="atlasSquare">
+      <div id="atlasWorld"></div>
+      <canvas id="atlasInk" aria-hidden="true"></canvas>
+      <div id="atlasTarget" aria-hidden="true" hidden></div>
+      <button id="atlasNorth" data-label="Północ u góry|North up"><span>N</span><i></i></button>
+      <div id="atlasZoom">
+        <button id="atlasPlus" data-label="Powiększ|Zoom in">+</button>
+        <button id="atlasMinus" data-label="Pomniejsz|Zoom out">−</button>
+      </div>
+      <div id="atlasScale"></div>
+      <div id="atlasLoad"><i data-icon="atlas"></i><span data-pl="Ładowanie mapy…">Loading map…</span></div>
+    </div>
+    <div id="atlasCredits">
+      <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>
+      <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a>
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
+      <button id="atlasInfo" data-label="Źródła i prywatność|Sources and privacy">ⓘ</button>
+    </div>
+  </div>
+  <div id="atlasTools">
+    <div id="atlasModes">
+      <button id="atlasTilt"><i data-icon="cube"></i><span>3D</span></button>
+      <button id="atlasRelief"><i data-icon="summit"></i><span data-pl="Teren">Terrain</span></button>
+      <button id="atlasOrbit"><i data-icon="spin"></i><span data-pl="Obrót">Orbit</span></button>
+      <button id="atlasLabels"><i data-icon="type"></i><span data-pl="Nazwy">Labels</span></button>
+    </div>
+    <div id="atlasReadout">
+      <canvas id="atlasPixels" width="64" height="64" data-label="Podgląd 64 na 64|64 by 64 preview"></canvas>
+      <div><button id="atlasPlace" disabled><b></b><i data-icon="chevron"></i></button>
+        <span id="atlasCoords"></span><small id="atlasRate"></small></div>
+    </div>
+    <div id="atlasTrips"></div>
+    <p id="atlasGestures"></p>
+    <button id="atlasPin" class="primary" disabled><i data-icon="pin"></i><span data-pl="Zostaw widok na LED">Pin view on LED</span></button>
+    <p id="atlasPrivacy" data-pl="Wyszukiwanie wysyła zapytanie do Photon. Na Pi trafiają tylko piksele.">Search sends your query to Photon. Only pixels go to the Pi.</p>
+  </div>
+</dialog>
 <dialog id="gamePad" aria-labelledby="gameTitle">
   <div class="gameLayout">
     <div class="gameTop">

@@ -28,6 +28,8 @@ For an optional browser check, run a separate simulator without a settings file.
 
 Run `node tests/youtube.cjs` against the same simulator to test links, search, cancellation, cropping and transfer. This test substitutes a local canvas for the sharing picker and intercepts external requests. Run `node tests/buttons.cjs` to check every effect button in English and Polish on narrow screens.
 
+Run `node tests/atlas.cjs` to check map gestures, address selection, pinning and recovery after a network error. The test substitutes local responses for tiles and search. Set `CLOCKPIT_NETWORK_MAPS=1` for live tiles. The simulator needs the entire `web` directory, including `web/maplibre`.
+
 Run `node tests/faces.cjs` to check all four clock previews, saving, canceling, and compatibility with earlier clock settings.
 
 Run `node tests/timers.cjs` to check interval validation, overrides, pausing and automatic playback with the browser tab closed.

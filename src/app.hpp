@@ -1,5 +1,6 @@
 #pragma once
 #include "graphics.hpp"
+#include "atlas_feed.hpp"
 #include "clock_face.hpp"
 #include "preview.hpp"
 #include "game.hpp"
@@ -36,7 +37,7 @@ inline constexpr Module modules[]={
     {"daycycle","Cykl dnia","Day cycle","classic","timelapse","Fast day","Cała doba"},
     {"pulsar","Pulsar 3D","Pulsar 3D","classic","portal","Open portal","Otwórz portal",7700},
     {"tunnel","Tunel 3D","Tunnel 3D","classic","boost","Boost","Boost",4000},
-    {"aurora","Zorza polarna","Northern lights","plus","meteors","Meteors","Meteory"},
+    {"aurora","Atlas","Atlas","plus","radar","Radar","Radar"},
     {"terrain","Lot nad górami","Terrain flight","plus","gates","Fly gates","Przelot"},
     {"eclipse","Czarna dziura","Black hole","plus","quasar","Quasar","Kwazar"},
     {"reef","Meduza","Jellyfish","plus","shoal","Fish school","Ławica"},
@@ -95,6 +96,7 @@ struct App {
     Frame preview;
     PreviewBuffer recent;
     game::Player player;
+    AtlasFeed atlas;
     Frame clockBackground;
     std::tm clockTime{};
     int clockMillis=0;
@@ -128,6 +130,7 @@ struct Renderer {
     bool counting=false;
     Time::time_point last{};
     bool was_studio=false,was_game=false;
+    bool was_map=false;
     explicit Renderer(App& a):app(a){}
     Frame render(Time::time_point now,int pwmCeiling=0);
 };

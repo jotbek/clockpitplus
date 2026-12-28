@@ -68,7 +68,7 @@ sudo systemctl enable --now clockpitplus-link.service
 journalctl -u clockpitplus.service -n 15
 ```
 
-Verify that anonymous requests to `/plus/` and `/plus/api/state` require authentication. Sign in, open both devices, check the preview and switch scenes. All POSTs require a matching Origin header. Use JSON except on the binary chunk route. Running `sudo systemctl stop clockpitplus.service` blanks the display.
+Verify that anonymous requests to `/plus/` and `/plus/api/state` require authentication. Sign in, open both devices, check the preview and switch scenes. All POSTs require a matching Origin header. Use JSON except on the binary media and map routes. Running `sudo systemctl stop clockpitplus.service` blanks the display.
 
 | Path relative to the Plus panel | Result |
 | --- | --- |
@@ -83,6 +83,14 @@ Verify that anonymous requests to `/plus/` and `/plus/api/state` require authent
 | `POST api/media/chunk` | Binary packet. Returns the cumulative number of frames received. |
 | `POST api/media/finish` | Pass `{"id":"…"}` to play a complete clip. Returns the new state. |
 | `POST api/media/cancel` | Pass `{"id":"…"}` to discard an incomplete upload. |
+
+### Atlas transport
+
+The [map controller](../docs/atlas.md) requires the full `web/maplibre` directory. Serve the same-origin JS modules, worker and CSS under the existing authenticated prefix. Keep the 112 KiB payload cap and the normal Origin and proxy checks.
+
+1. Select the Atlas slot (`aurora`) and send `{"op":"start"}` to `POST api/atlas`. A successful reply contains an opaque 32-character ID. A second controller receives 409.
+2. Send `application/octet-stream` to `POST api/atlas/frame`. Each packet consists of those 32 ASCII bytes, one increasing unsigned 32-bit sequence number in network order and 12,288 bytes of row-major RGB. The reply acknowledges the sequence. The browser sends the latest pose at most once per 70 ms with one outstanding frame.
+3. Keep an idle session alive with `{"op":"keep","id":"…"}` at `POST api/atlas`. The lease expires after eight seconds. Replace `keep` with `pin` to retain the current picture in RAM or `close` to restore the previous view. Changing scenes invalidates the session. No public tile proxy or geocoding endpoint is exposed by the Pi.
 
 ### Media transport
 

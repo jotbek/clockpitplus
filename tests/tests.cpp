@@ -96,6 +96,56 @@ void new_scenes() {
     }
 }
 
+void atlas_flights(){
+    const auto* slot=moduleFor("aurora");
+    check(slot&&std::string(slot->en)=="Atlas","favorites keep the old gallery slot");
+    Input in;in.id="aurora";
+    Frame a,b;
+    std::set<std::string> stops;
+    for(int leg=0;leg<14;++leg){
+        in.ms=leg*13000;
+        stops.insert(atlasTour(a,in));
+        in.ms+=6700;atlasTour(b,in);
+        check(a.data!=b.data && lit(b)>2400,"a moving map at each stop");
+        in.ms+=6299;atlasTour(b,in);
+        in.ms++;atlasTour(a,in);
+        int jumps=0;
+        for(int x=0;x<64;x++)for(int y=0;y<53;y++)jumps+=!same(a.get(x,y),b.get(x,y));
+        check(jumps<400,"smooth landing across the date line and at loop end");
+    }
+    check(stops.size()==14,"fourteen distinct offline cities");
+    auto t=Time::now();
+    AtlasFeed view;
+    std::string first(32,'a'),other(32,'b'),packet=first;
+    packet.append(4,'\0');packet[35]=1;
+    packet.append(AtlasFeed::bytes,'\0');
+    packet[36+3*(12*64+25)]=char(231);
+    check(view.start(first,t)&&!view.start(other,t),"one map controller");
+    check(!view.finish(first,t,true),"an empty view cannot be pinned");
+    check(!view.receive(packet.substr(1),t)&&!view.receive(packet+"0",t),"exact map packet size");
+    check(view.receive(packet,t+1s)&&!view.receive(packet,t+2s),"stale map frame rejected");
+    check(same(view.picture()->get(25,12),{231,0,0}),"row-major map upload");
+    check(view.keep(first,t+6s)&&!view.keep(other,t+6s),"heartbeat has an owner");
+    check(view.finish(first,t+12s,true)&&!view.live()&&view.pinned,"pin freezes a frame in memory");
+    auto original=view.pinned;
+    check(view.start(other,t+13s)&&!view.receive(packet,t+13s),"old controller cannot take over");
+    packet.replace(0,32,other);
+    check(view.receive(packet,t+14s)&&view.picture()!=original,"new map preview");
+    view.expire(t+22s);
+    check(!view.live()&&view.picture()==original,"lost connection returns to previous pin");
+    App app;
+    app.choose("aurora");app.settings.overlay=true;
+    app.settings.autoEffect=5;app.settings.slideshow=5;
+    app.next_slide=t+5s;
+    app.atlas=std::move(view);
+    Renderer renderer(app);
+    renderer.render(t);
+    check(renderer.render(t+25s).data==original->data&&app.settings.id=="aurora"&&
+          !app.effectRemaining,"map has no clock, auto effect or slideshow over it");
+    app.choose("clockwork");
+    check(!app.atlas.engaged()&&!app.atlas.picture(),"changing scene forgets the map");
+}
+
 void aquarium_life(){
     const auto *fish=moduleFor("clockwork");
     check(fish && std::string(fish->en)=="Aquarium" && std::string(fish->action)=="shark",
@@ -1090,6 +1140,7 @@ int self_test() {
         studio();
         festive();
         new_scenes();
+        atlas_flights();
         aquarium_life();
         telemetry();
         panel();

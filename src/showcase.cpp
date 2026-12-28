@@ -28,126 +28,6 @@ void stars(Frame& f, double t, int count, int height) {
     }
 }
 
-constexpr int lake = 43;
-
-void auroraBand(Frame& f, double t, bool near) {
-    // Sample folded curtains along their lower edge. The rays fan out from
-    // the horizon, so each sky pixel sees a different part of the curve.
-    struct Ray { float edge, power, height, hue; };
-    std::array<Ray, 84> rays;
-    for (int i = 0; i < int(rays.size()); ++i) {
-        float x = i - 10.f;
-        double phase = .105*x + .45*t + (near ? -.8 : 1.4);
-        float fold = std::sin(.24f*x - .63f*t + .9f*std::sin(phase));
-        float ripple = std::sin(.48f*x + 1.2f*fold + .83f*t);
-        float edge = (near ? 24 : 14) + 6.4f*std::sin(phase) + 2.8f*fold + 1.2f*ripple;
-        float ray = std::sin(1.69f*x + 2.1f*fold + .9f*t);
-        float power = (.78f + .18f*ripple + .16f*ray)*(.9f + .21f*std::cos(phase*2));
-        rays[i] = {edge, power, (near ? 8.f : 5.f) + 2.5f*fold + 1.8f*ray,
-                   float(.5 + .5*std::sin(.075*x + .54*t))};
-    }
-    for (int x = 0; x < 64; ++x) {
-        for (int y = 0; y < lake; ++y) {
-            float u = x + 10 + (y-24)*(.008f*(x-32) + .11f);
-            int i = int(u);
-            float k = u-i;
-            const auto &a = rays[i], &b = rays[i+1];
-            float dy = a.edge + k*(b.edge-a.edge) - y;
-            if (dy < -7) continue;
-            float height = a.height + k*(b.height-a.height);
-            float power = a.power + k*(b.power-a.power);
-            float hue = a.hue + k*(b.hue-a.hue);
-            float d = dy > 0 ? dy/height : -.88f*dy;
-            float brightness = power/(1+d*d*1.7f);
-            Color base = near ? mix(Color(15,240,245), Color(73,255,124), hue)
-                              : mix(Color(255,46,170), Color(75,97,255), hue);
-            Color fringe = near ? Color(8,110,255) : Color(73,10,188);
-            f.add(x, y, scale(mix(base, fringe, dy/height), brightness*(near ? 1.f : .76f)));
-        }
-    }
-}
-
-void mountains(Frame& f) {
-    // A distant ridge, a nearer pass and two pine-covered shores.
-    constexpr int ridge[][9] = {
-        {28, 23, 33, 30, 36, 31, 26, 32, 24},
-        {30, 35, 29, 37, 39, 36, 33, 28, 34},
-        {34, 38, 40, 42, 43, 42, 40, 37, 35}
-    };
-    const Color rock[] = {Color(31,35,91), Color(11,17,54), Color(1,3,14)};
-    for (int row = 0; row < 3; ++row) {
-        for (int x = 0; x < 64; ++x) {
-            int i = x/8, a = ridge[row][i], b = ridge[row][i+1];
-            int top = int(a + (b-a)*((x%8)/8.f) + noise(x, row+7)*2 - .45f);
-            Color face = scale(rock[row], b > a ? 1.21f : .76f);
-            for (int y = top; y < lake; ++y)
-                f.set(x, y, scale(face, 1.f - .032f*(y-top)));
-            if (row == 0)
-                f.add(x, top, scale(Color(39,70,113), noise(x,24)*.67f));
-            if (row == 2 && (x < 19 || x > 43) && noise(x,13) > .67f) {
-                int height = int(2 + std::abs(x-32)*noise(x,20)*.31f);
-                for (int j = 0; j < height; ++j) {
-                    int radius = j/4;
-                    f.rect(x-radius, top-height+j, 2*radius+1, 1, rock[2]);
-                }
-            }
-        }
-    }
-}
-
-void meteors(Frame& f, float t) {
-    float fade = fx::envelope(t);
-    for (int i=0; i<20; ++i) {
-        float age = t-i*.214f;
-        if (age<0 || age>1.3f) continue;
-        const float vx = -31-19*fx::random(i+28);
-        const float vy = 35+20*fx::random(i+11);
-        const float cx = 18+66*fx::random(i+17)+vx*age;
-        const float cy = -3+vy*age;
-        Color c = i%3==0 ? Color(255,154,58) : Color(119,205,255);
-        for (int j=0; j<32; ++j) {
-            const float p = j/31.f, k = fade*(1-p)*(1-p);
-            fx::dot(f,cx-vx*p*.49f,cy-vy*p*.49f,c,k*1.65f);
-            if (j%3==1) {
-                float scatter = p*6*(fx::random(j+i)-.5f);
-                fx::dot(f,cx-vx*p*.38f+scatter,cy-vy*p*.38f+scatter,c,k);
-            }
-        }
-        fx::glint(f,cx,cy,c,fade);
-    }
-}
-
-void aurora(Frame& f, double t, int age) {
-    for (int y = 0; y < lake; ++y)
-        f.rect(0, y, 64, 1, mix(Color(3,3,27), Color(10,80,123), (y*y)/1550.f));
-    stars(f, t, 64, 29);
-    auroraBand(f, t*.73f + 2.2f, false);
-    auroraBand(f, t, true);
-    if (age>=0) meteors(f,age*.001f);
-    mountains(f);
-
-    // Reflect the finished upper scene. A different wave phase on each
-    // scanline breaks the light into glints without random pixel flicker.
-    for (int y = lake; y < 64; ++y) {
-        float depth = (y-lake)/20.f;
-        double wave = 2.3*t + 1.13*y + 4*noise(y, 33);
-        float shift = (.7f + depth*3)*std::sin(wave);
-        float sheen = .53f + .21f*std::sin(wave*.71f);
-        for (int x = 0; x < 64; ++x) {
-            float ripple = std::sin(.19f*x + wave);
-            float u = std::clamp(x + shift + depth*ripple, 0.f, 63.f);
-            float v = std::min(lake-1.f, lake-2.f - (y-lake)*1.41f + 1.7f*ripple);
-            int ix = int(u), iy = int(v);
-            auto sample = [&](int row) {
-                return mix(f.get(ix,row), f.get(std::min(63,ix+1),row), u-ix);
-            };
-            Color reflection = mix(sample(iy), sample(std::min(lake-1,iy+1)), v-iy);
-            f.set(x, y, scale(reflection, sheen + .10f*ripple));
-            f.add(x, y, scale(Color(6,23,58), .42f + .22f*ripple));
-        }
-    }
-}
-
 constexpr float horizon = 30.f;
 constexpr float focal = 34.f;
 
@@ -290,7 +170,6 @@ void terrain(Frame& f, double t, int age) {
 
 void showcase(Frame& f, const Input& in) {
     double seconds = in.ms*.001;
-    if (in.id == "aurora") aurora(f, seconds, in.boost_ms);
-    else if (in.id == "terrain") terrain(f, seconds, in.boost_ms);
+    if (in.id == "terrain") terrain(f, seconds, in.boost_ms);
 }
 } // namespace cp

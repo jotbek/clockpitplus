@@ -3,7 +3,7 @@ CPPFLAGS += -Isrc $(shell pkg-config --cflags cpp-httplib)
 CXXFLAGS ?= -O3 -march=native
 CXXFLAGS += -ffp-contract=off -std=c++17 -Wall -Wextra -Wpedantic -pthread -MMD -MP
 LDLIBS += $(shell pkg-config --libs cpp-httplib) -lcrypto -lz -pthread
-scenes = effects.o motion.o showcase.o reef.o eclipse.o skyline.o christmas.o \
+scenes = effects.o motion.o showcase.o atlas.o reef.o eclipse.o skyline.o christmas.o \
          koi.o planet.o aquarium.o butterfly.o lighthouse.o reactions.o faces.o solar.o
 objects = $(addprefix build/,$(scenes) metrics.o clock_face.o game.o renderer.o panel.o http.o main.o tests.o)
 

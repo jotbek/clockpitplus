@@ -329,6 +329,54 @@ class SimulatorAPI(unittest.TestCase):
                 self.wait_frame(lambda rgb: rgb == BLACK, "black after power off")
                 self.assertEqual(self.request(f"/api/preview?after={cursor}"), BLACK)
 
+    def test_atlas(self):
+        path, frame = "/api/atlas", "/api/atlas/frame"
+        binary = {"Content-Type": "application/octet-stream"}
+        start = {"op": "start"}
+        with tempfile.TemporaryDirectory(prefix="clockpit-atlas-") as temp:
+            with self.simulator(Path(temp)):
+                self.request(path, start, 409)
+                self.request(path, start, 403, Origin=None)
+                self.request(path, {"op": "url", "url": "https://example.com"}, 400)
+                self.change(id="aurora", paused=True, overlay=True)
+                self.request(path, start, 409)
+                self.change(paused=False)
+                before = self.settings.read_bytes()
+                owner = self.request(path, start)
+                self.assertEqual(len(owner["id"]), 32)
+                self.request(path, start, 409)
+                self.assertNotIn(owner["id"], json.dumps(self.state()))
+                self.request(path, dict(owner, op="pin"), 409)
+                self.request(path, {"op": "keep", "id": "bad"}, 409)
+                self.request(path, dict(owner, op="keep"))
+                rgb = bytes(i % 191 for i in range(len(BLACK)))
+                header = owner["id"].encode() + (5).to_bytes(4, "big")
+                packet = header + rgb
+                self.request(frame, packet, 403)
+                self.request(frame, packet, 403, Origin=None, **binary)
+                self.request(frame, packet[:-1], 409, **binary)
+                self.request(frame, packet+b"x", 409, **binary)
+                self.assertEqual(self.request(frame, packet, **binary), {"seq": 5})
+                self.request(frame, packet, 409, **binary)
+                self.request(frame, header[:32] + (4).to_bytes(4, "big") + rgb, 409, **binary)
+                self.wait_frame(lambda f: f == rgb, "live map")
+                self.request(path, dict(owner, op="pin"))
+                self.assertEqual(self.state()["atlas"], {"live": False, "pinned": True})
+                self.assertEqual(self.frame(), rgb)
+                other = self.request(path, start)
+                self.request(path, dict(owner, op="close"), 409)
+                self.request(path, dict(other, op="close"))
+                self.assertEqual(before, self.settings.read_bytes())
+                self.assertEqual(self.frame(), rgb)
+                self.change(action="restart")
+                self.assertFalse(self.state()["atlas"]["pinned"])
+                self.wait_frame(lambda f: f != rgb and f != BLACK, "offline tour")
+                new = self.request(path, start)
+                self.change(id="clock")
+                self.request(path, dict(new, op="keep"), 409)
+                self.request(frame, new["id"].encode()+packet[32:], 409, **binary)
+                self.assertEqual(self.state()["id"], "clock")
+
     def test_aquarium(self):
         with tempfile.TemporaryDirectory(prefix="clockpit-aquarium-") as temp:
             path = Path(temp)

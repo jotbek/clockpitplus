@@ -65,7 +65,7 @@ struct Face {
 bool cornerScene(const std::string& id){
     return id=="tunnel" || id=="pulsar" || id=="spiral" || id=="eclipse" ||
            id=="reef" || id=="skyline" || id=="koi" || id=="planet" ||
-           id=="clockwork" || id=="butterfly" || id=="lighthouse" || id=="solar";
+           id=="clockwork" || id=="butterfly" || id=="lighthouse" || id=="solar" || id=="aurora";
 }
 }
 
@@ -103,8 +103,8 @@ ClockBounds drawClock(Frame& f,const std::tm& time,const std::string& id,const C
         return {8,7+pad,48,29+d.h};
     }
     if(split){
-        // Keep planet captions and the aquarium floor visible.
-        const int x=62-d.pair(),y=(id=="solar" || id=="clockwork")?2:62-d.h;
+        // Keep captions and the aquarium floor visible.
+        const int x=62-d.pair(),y=(id=="solar" || id=="clockwork" || id=="aurora")?2:62-d.h;
         face.shade(0,0,d.pair()+4,d.h+4);
         face.shade(x-2,y-2,d.pair()+4,d.h+4);
         face.pair(2,2,time.tm_hour,hours);

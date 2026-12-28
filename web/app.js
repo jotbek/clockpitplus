@@ -3,6 +3,10 @@
 const $=id=>document.getElementById(id);
 const all=selector=>Array.from(document.querySelectorAll(selector));
 const paths={
+  atlas:'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3Zm7-3v17m6-14v17',
+  summit:'M2 20 10 5l4 7 3-5 5 13ZM7 11l3 2 2-3',
+  spin:'M4 16q-5-7 7-10 10-2 11 4t-14 8l3-3m-3 3 2 4M14 11a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+  pin:'M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13ZM15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
   shell:'M2 14q10 3 20 0l-5 6H7ZM2 14Q4 1 12 3q8-2 10 11M7 6l1 3m9-3-1 3M12 3v3m-3 6a3 3 0 1 0 6 0 3 3 0 1 0-6 0Z',
   fish:'M6 14q9-10 16 0-7 10-16 0Zm0 0-4-4v8ZM16 13h.5M10 5h.3M15 2h.3M4 3l2 2',
   jelly:'M4 12V9a8 7 0 0 1 16 0v3q-2 3-4 0-2 3-4 0-2 3-4 0-2 3-4 0ZM8 8q1-2 3-2M6 16q2 2 0 4m4-4q-2 3 0 6m4-6q2 3 0 6m4-6q-2 2 0 4',
@@ -291,10 +295,10 @@ async function request(path,data,binary=false,signal=null) {
 }
 function scheduleState(delay=1500) {
   clearTimeout(pollTimer);
-  if(!document.hidden&&!$('gamePad').open)pollTimer=setTimeout(poll,delay);
+  if(!document.hidden&&!$('gamePad').open&&!$('atlasPanel').open)pollTimer=setTimeout(poll,delay);
 }
 async function poll() {
-  if(waiting||document.hidden)return;
+  if(waiting||document.hidden||$('atlasPanel').open)return;
   const start=++sequence;
   try {
     const s=await request('state');
@@ -360,7 +364,7 @@ function tick() {
 function syncEffect(){
   const module=current(),effect=module?.effect,node=$('effect'),bar=$('effectTime');
   node.hidden=!module?.action||showActive()||!!state?.game?.active;
-  node.disabled=!online||state.paused||!state.power||!state.brightness;
+  node.disabled=!online||state.paused||!state.power||!state.brightness||!!state.atlas?.live;
   const reef=$('reefVisits');
   reef.hidden=node.hidden||state.id!=='clockwork';
   let active=node;
@@ -385,6 +389,9 @@ function syncEffect(){
 }
 function sync() {
   for(const node of all('[data-device]'))node.disabled=!online;
+  $('atlasEntry').hidden=state?.id!=='aurora'||showActive()||!!state?.game?.active;
+  $('atlasLaunch').disabled=!online||!!state?.atlas?.live;
+  $('atlasResume').hidden=!state?.atlas?.pinned||!!state?.atlas?.live;
   $('gameLaunch').hidden=!state?.game?.title;
   if(state?.game?.title){
     const active=state.game.active;
@@ -485,7 +492,7 @@ function syncTimer(){
   clock.hidden=!value;
   put('effectInterval',intervalLabel(value));
   if(!value)return;
-  if(state.paused||!state.power||!state.brightness||showActive())return put('autoCountdown',tr('Pauza','Paused'));
+  if(state.paused||!state.power||!state.brightness||showActive()||state.atlas?.pinned||state.atlas?.live)return put('autoCountdown',tr('Pauza','Paused'));
   const ms=Math.max(0,(state.auto_remaining_ms??value*1000)-(performance.now()-lastStatus));
   const left=Math.ceil(ms/1000);
   put('autoCountdown',Math.floor(left/60)+':'+String(left%60).padStart(2,'0'));
@@ -720,11 +727,11 @@ function enqueue(batch){
 function nextFrame(delay) {
   if(delay===0)cancelFrames();
   clearTimeout(frameTimer);
-  if(!document.hidden&&!$('gamePad').open&&page==='home'&&preview!=='off'&&online)frameTimer=setTimeout(fetchFrame,delay);
+  if(!document.hidden&&!$('gamePad').open&&!$('atlasPanel').open&&page==='home'&&preview!=='off'&&online)frameTimer=setTimeout(fetchFrame,delay);
 }
 async function fetchFrame() {
   const mini=!visible&&!$('mini').hidden;
-  if(feedRequest||document.hidden||$('gamePad').open||page!=='home'||preview==='off'||!online||(!visible&&!mini))return;
+  if(feedRequest||document.hidden||$('gamePad').open||$('atlasPanel').open||page!=='home'||preview==='off'||!online||(!visible&&!mini))return;
   const controller=feedRequest=new AbortController();
   const start=performance.now();
   const still=!state.power||!state.brightness||(state.paused&&!showActive());
@@ -1024,7 +1031,7 @@ function search() {
 }
 $('search').onclick=search;
 document.addEventListener('keydown',e=>{
-  if($('modal').open||$('gamePad').open||e.target.matches('input,select,textarea'))return;
+  if($('modal').open||$('gamePad').open||$('atlasPanel').open||e.target.matches('input,select,textarea'))return;
   if(e.key==='Escape')expand(false);
   if(e.key==='/'||(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k') {
     e.preventDefault();search();

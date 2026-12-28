@@ -68,6 +68,8 @@ struct PlaybackChange {
     void publish(App& a) {
         if(!settings.power || !settings.brightness || pulse || settings.paused!=a.settings.paused)
             a.player.stop();
+        if(!settings.power || !settings.brightness || settings.paused)a.atlas.cancel();
+        if(pulse)a.atlas.clear();
         const bool retime=select || pulse || a.settings.interval()!=settings.interval();
         if(select || pulse || stop_clip || settings.rotation!=a.settings.rotation ||
            settings.power!=a.settings.power || settings.overlay!=a.settings.overlay ||
@@ -195,6 +197,7 @@ J state(App&a,bool proxy) {
     auto cfg=a.settings;
     const int effectRemaining=a.effectRemaining;
     const auto encounter=a.encounter;
+    const bool liveMap=a.atlas.live(),pinnedMap=bool(a.atlas.pinned);
     const int autoRemaining=a.autoRemaining;
     const int maxBrightness=a.maxBrightness;
     auto m=a.metrics;
@@ -213,6 +216,7 @@ J state(App&a,bool proxy) {
     out["brightness_max"]=maxBrightness;
     out["preview_hz"]=PreviewBuffer::hz;
     out["game"]={{"title",gameTitle},{"active",playing},{"paused",gamePaused},{"fps",gameRate}};
+    out["atlas"]={{"live",liveMap},{"pinned",pinnedMap}};
     out["classic_url"]=proxy?"/":"";
     out["proxy"]=proxy;
     out["studio_remaining"]=left;
@@ -328,7 +332,7 @@ struct GameFeed {
         return send(sink,std::move(bytes));
     }
 };
-void binary(Res& r,std::string bytes,bool deflate){
+void encode(Res& r,std::string& bytes,bool deflate){
     // nginx strips Accept-Encoding before forwarding. The panel opts
     // into HTTP deflate explicitly. Clients can also request uncompressed bytes.
     if(!bytes.empty() && deflate){
@@ -342,6 +346,9 @@ void binary(Res& r,std::string bytes,bool deflate){
             r.set_header("Content-Encoding","deflate");
         }
     }
+}
+void binary(Res& r,std::string bytes,bool deflate){
+    encode(r,bytes,deflate);
     r.set_content(bytes,"application/octet-stream");
 }
 void json(Res& r,const J& j) {
@@ -374,7 +381,9 @@ void serve(App& a,int port,const std::string& state_file) {
     server.set_default_headers({{"Cache-Control","no-store"},{"X-Content-Type-Options","nosniff"},
         {"X-Frame-Options","DENY"},{"Referrer-Policy","no-referrer"},
         {"Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; "
-         "connect-src 'self' https://www.youtube.com/oembed; "
+         "worker-src 'self' blob:; connect-src 'self' https://www.youtube.com/oembed "
+         "https://tiles.openfreemap.org https://photon.komoot.io/api/ "
+         "https://elevation-tiles-prod.s3.amazonaws.com/terrarium/; "
          "img-src 'self' data: blob: https://i.ytimg.com/vi/; media-src 'self' blob: https:; "
          "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}});
     server.set_pre_routing_handler([&](const Req& q,Res& r){
@@ -392,7 +401,7 @@ void serve(App& a,int port,const std::string& state_file) {
         }
         if(!allowed){r.status=403;return Result::Handled;}
         const auto mime=q.get_header_value("Content-Type");
-        const bool content=q.path=="/api/media/chunk"?mime=="application/octet-stream":
+        const bool content=(q.path=="/api/media/chunk" || q.path=="/api/atlas/frame")?mime=="application/octet-stream":
             (mime=="application/json" || mime.find("application/json;")==0);
         if(q.method=="POST" && (from.empty() || !content)){
             r.status=403;return Result::Handled;
@@ -400,11 +409,26 @@ void serve(App& a,int port,const std::string& state_file) {
         if(q.method!="GET" && q.method!="POST"){r.status=405;return Result::Handled;}
         return Result::Unhandled;
     });
-    for(const std::string file:{"index.html","app.css","app.js","studio.js","youtube.js","media.js","clock.js","game.js","game.css"}) {
+    for(const std::string file:{"index.html","app.css","app.js","studio.js","youtube.js","media.js","clock.js",
+                                "game.js","game.css","atlas.js","atlas-style.js","atlas.css"}) {
         const std::string mime=file=="index.html"?"text/html":file.find(".css")!=std::string::npos?"text/css":"application/javascript";
         const auto body=read_file("web/"+file);
         server.Get(file=="index.html"?"/":"/"+file,[body,mime](const Req&,Res& r){
             r.set_content(body,mime+"; charset=utf-8");
+        });
+    }
+    // Load the WebGL library only when the controller opens the map.
+    for(const std::string file:{"maplibre-gl.mjs","maplibre-gl-worker.mjs","maplibre-gl.css","LICENSE.txt"}){
+        server.Get("/maplibre/"+file,[file](const Req& q,Res& r){
+            const char* mime=file=="maplibre-gl.css"?"text/css":file=="LICENSE.txt"?"text/plain":"application/javascript";
+            // A fixed-length provider avoids an expensive second compression
+            // pass in cpp-httplib on clients that also advertise Brotli.
+            auto bytes=std::make_shared<std::string>(read_file("web/maplibre/"+file));
+            encode(r,*bytes,q.get_param_value("deflate")=="1");
+            r.set_content_provider(bytes->size(),mime,
+                [bytes](std::size_t offset,std::size_t length,httplib::DataSink& sink){
+                    return sink.write(bytes->data()+offset,length);
+                });
         });
     }
     auto reply=[&](Res&r){json(r,state(a,proxy));};
@@ -460,6 +484,41 @@ void serve(App& a,int port,const std::string& state_file) {
     });
     std::mutex writes;
     MediaUpload upload;
+    server.Post("/api/atlas",[&](const Req& q,Res& r){
+        try{
+            check(q.body.size()<=256);
+            const auto body=parse(q.body);
+            const auto op=body.at("op").get<std::string>();
+            std::lock_guard<std::mutex> serial(writes);
+            std::lock_guard<std::mutex> lock(a.guard);
+            const auto now=Time::now();
+            if(op=="start"){
+                keys(body,{"op"});
+                const auto& cfg=a.settings;
+                if(cfg.id!="aurora"||!cfg.power||cfg.paused||!cfg.brightness||a.clip||a.player.active()||a.stats.panel_fault){
+                    r.status=409;json(r,{{"error","display"}});return;
+                }
+                if(!a.atlas.start(transferId(),now)){r.status=409;json(r,{{"error","busy"}});return;}
+                a.recent.clear();
+                json(r,{{"id",a.atlas.id}});
+                return;
+            }
+            keys(body,{"op","id"});
+            const auto id=body.at("id").get<std::string>();
+            check(op=="keep" || op=="close" || op=="pin");
+            const bool ok=op=="keep"?a.atlas.keep(id,now):a.atlas.finish(id,now,op=="pin");
+            if(!ok){r.status=409;json(r,{{"error","expired"}});return;}
+            if(op!="keep"){a.recent.clear();a.plan();}
+            json(r,{{"ok",true}});
+        }catch(const std::exception&){r.status=400;json(r,{{"error","Invalid map request"}});}
+    });
+    server.Post("/api/atlas/frame",[&](const Req& q,Res& r){
+        std::lock_guard<std::mutex> lock(a.guard);
+        if(!a.atlas.receive(q.body,Time::now())){
+            r.status=409;json(r,{{"error","stale"}});return;
+        }
+        json(r,{{"seq",a.atlas.sequence}});
+    });
     server.Post("/api/game",[&](const Req& q,Res& r){
         try{
             check(q.body.size()<=512);
@@ -476,7 +535,7 @@ void serve(App& a,int port,const std::string& state_file) {
                 }
                 const auto id=a.player.start();
                 if(id.empty()){r.status=503;json(r,{{"error","starting"}});return;}
-                upload.clear();a.recent.clear();
+                upload.clear();a.atlas.cancel();a.recent.clear();
                 json(r,{{"id",id},{"title",a.player.title()},{"rate",game::sampleRate}});
                 return;
             }
@@ -532,6 +591,7 @@ void serve(App& a,int port,const std::string& state_file) {
         upload.clear();
         std::lock_guard<std::mutex> g(a.guard);
         a.player.stop();
+        a.atlas.cancel();
         clip->start=Time::now();a.clip=std::move(clip);a.settings.power=true;
         a.recent.clear();
     };

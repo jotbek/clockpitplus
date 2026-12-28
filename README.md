@@ -26,7 +26,7 @@ A 64×64 LED clock for the Raspberry Pi Zero 2 W. Pick one of 30 interactive sce
 ## [Phone remote and Pixel Studio](docs/guide.md#pixel-studio)
 
 <p>
-  <img src="docs/aurora-mobile.png" width="30%" alt="Live preview and remote controls">
+  <a href="docs/atlas.md"><img src="docs/atlas-mobile.png" width="30%" alt="Open the 3D map and fly to a street"></a>
   <img src="docs/clock-style.png" width="30%" alt="Clock position, font, size and opacity">
   <img src="docs/studio.png" width="30%" alt="Cropping a video in Pixel Studio">
 </p>

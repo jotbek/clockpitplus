@@ -21,7 +21,7 @@ Tap **Light sweep** to see a meteor shower and reflected aurora on Horizon, a se
 
 Open **Control → Clock style**. The editor previews your changes on the current animation. The Pi renders the draft with the same code it uses for the LEDs. **Apply** saves the style on the Pi. Close the dialog to discard the draft.
 
-<img src="aurora-mobile.png" alt="Clockpit+ phone remote with a digital clock over the Northern lights scene" width="300"> <img src="clock-style.png" alt="Clock editor with a draggable preview, position grid, fonts and opacity sliders" width="300">
+<a href="atlas.md"><img src="atlas-mobile.png" alt="The interactive Atlas map on a phone" width="300"></a> <img src="clock-style.png" alt="Clock editor with a draggable preview, position grid, fonts and opacity sliders" width="300">
 
 - **Layout** can follow the scene automatically, place hours and minutes on one line, or stack the two pairs of digits.
 - **Position** works by dragging the clock in the preview, tapping a point in the nine-position grid, or using the arrow keys with the preview focused. Choosing a position switches to manual layout. The editor uses the logical screen before panel rotation.
@@ -40,7 +40,7 @@ Clockpit+ brings 18 scenes from [Clockpit for Pico W](https://github.com/jotbek/
 | Time and network | Clock, Day cycle, Network address |
 | Motion and geometry | Tunnel 3D, Pulsar 3D, Donut, Spiral, Bounce, Maze, Mandelbrot |
 | Color and simulation | Fire plasma, Game of Life, Matrix rain, Color vortex, Lava, Fireplace, Rainbow, Christmas tree 3D |
-| Clockpit+ originals | Northern lights, Terrain flight, Black hole, Jellyfish, Fireworks over the city, Koi pond, Blue planet, Aquarium, Blue morpho, Lighthouse, Solar journey |
+| Clockpit+ originals | Atlas, Terrain flight, Black hole, Jellyfish, Fireworks over the city, Koi pond, Blue planet, Aquarium, Blue morpho, Lighthouse, Solar journey |
 | Diagnostics | Device stats |
 
 Choose a favorite, build a slideshow, adjust brightness and speed, rotate the screen or pause a scene. Each scene has a button next to its name on **Control**. Tap it to play a short effect, tap again to restart it. A thin progress bar tracks the effect. Pause freezes the action. The slideshow waits for the effect to finish, and manual navigation clears it.
@@ -50,6 +50,10 @@ Choose a favorite, build a slideshow, adjust brightness and speed, rotate the sc
 Open **Gallery → Clockpit+** to find the five scenes shown above. For example, select **Lighthouse** and tap **Thunderstorm** on **Control** to see lightning strike the sea. The preview shows the C++ renderer's 64×64 frames before the LED brightness and color conversion.
 
 Tap the preview label to switch modes. **Live** targets 25 FPS, **Lite** targets 6 FPS, **Eco** updates every two seconds and **Off** stops preview traffic. Browsers that report a data saver preference start in Lite. The choice is saved on this browser. Live uses losslessly compressed batches of recent frames. It skips old frames on slow connections. The preview stops when the tab is hidden. None of these modes changes the animation rate or panel timing on the Pi.
+
+### Atlas
+
+Select **Atlas → Open map**. Search for a street, pan with your finger or mouse, and switch between an overhead view and 3D buildings. Select **Pin view on LED** to leave that view on the clock. [Gestures, terrain and map credits](atlas.md)
 
 ### Aquarium
 
@@ -104,7 +108,7 @@ At normal speed each effect runs for five seconds, except **Boost** and **Next p
 | Day cycle | Fast day | A flock crosses the sky while one day passes. |
 | Pulsar 3D | Open portal | The rings open and the pulsar starts a new orbit. |
 | Tunnel 3D | Boost | The flight accelerates through the tunnel. |
-| Northern lights | Meteors | Shooting stars pass behind the peaks and reflect on the lake. |
+| Atlas | Radar | A rotating sweep lights up other stops along the offline flight route. |
 | Terrain flight | Fly gates | The camera flies through illuminated gates in the pass. |
 | Black hole | Quasar | Two jets erupt along the axis of the accretion disk. |
 | Jellyfish | Fish school | Silver and gold fish swim around the jellyfish at different depths. |

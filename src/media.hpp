@@ -5,6 +5,14 @@
 #include <string_view>
 
 namespace cp {
+inline std::string transferId(){
+    unsigned char bytes[16];
+    if(RAND_bytes(bytes,sizeof bytes)!=1)throw std::runtime_error("Transfer ID unavailable");
+    constexpr char hex[]="0123456789abcdef";
+    std::string id;
+    for(unsigned b:bytes){id+=hex[b>>4];id+=hex[b&15];}
+    return id;
+}
 // One incomplete upload lives in RAM, separate from the immutable playing clip.
 // The HTTP write mutex guards all methods. No filenames or codecs reach the Pi.
 struct MediaUpload {
@@ -18,11 +26,7 @@ struct MediaUpload {
     void start(int count,int rate,int seconds,Time::time_point now){
         if(count<1 || count>limit || rate<1 || rate>30 || count>rate*30 ||
            seconds<5 || seconds>600)throw std::invalid_argument("Invalid clip dimensions");
-        unsigned char bytes[16];
-        if(RAND_bytes(bytes,sizeof bytes)!=1)throw std::runtime_error("Upload ID unavailable");
-        constexpr char hex[]="0123456789abcdef";
-        std::string nextId;
-        for(unsigned b:bytes){nextId+=hex[b>>4];nextId+=hex[b&15];}
+        auto nextId=transferId();
         auto next=std::make_shared<Clip>();
         next->frames.reserve(count);
         next->fps=rate;

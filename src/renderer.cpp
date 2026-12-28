@@ -181,7 +181,8 @@ void scene(Frame&f,const Input&in,const Metrics&m,const Stats&s,const std::strin
         static clockpit::Tunnel tunnel;
         tunnel.scene(int(in.ms%clockpit::period),in.boost_ms<0?4000:std::min(4000,in.boost_ms));
         f.data=tunnel.frame;
-    }else if(id=="aurora"||id=="terrain")showcase(f,in);
+    }else if(id=="aurora")center(f,56,atlasTour(f,in),ice);
+    else if(id=="terrain")showcase(f,in);
     else if(id=="eclipse")eclipse(f,in);
     else if(id=="reef")reef(f,in);
     else if(id=="skyline")skyline(f,in);
@@ -238,6 +239,7 @@ void make_thumbs(App& a) {
 void App::plan(){next_slide=Time::now()+seconds(settings.slideshow);}
 void App::choose(const std::string& id){
     player.stop();
+    atlas.clear();
     settings.id=id;settings.paused=false;settings.power=true;
     clip.reset();++generation;trigger=0;effectRemaining=0;
     requested=encounter=tank::Event::Shark;
@@ -281,7 +283,11 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
         app.recent.clear();app.plan();
     }
     if(app.clip && app.clip->remaining(now)==0){app.clip.reset();app.plan();}
-    const bool slideDue=!app.clip && app.settings.slideshow && app.settings.power &&
+    app.atlas.expire(now);
+    const bool mapOpen=app.atlas.engaged();
+    const auto mapFrame=app.atlas.picture();
+    if(was_map && !mapOpen){last=now;app.plan();}
+    const bool slideDue=!mapOpen && !app.clip && app.settings.slideshow && app.settings.power &&
                         !app.settings.paused && now>=app.next_slide;
     if(slideDue && !app.effectRemaining)app.step(1,true);
     auto cfg=app.settings;
@@ -301,7 +307,8 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     // Measure real playback time. Slowing the animation extends an effect,
     // but leaves the requested start interval unchanged. Skip busy slots.
     const int period=cfg.interval()*1000;
-    const bool running=period && cfg.power && cfg.brightness && !cfg.paused && !clip;
+    const bool running=period && cfg.power && cfg.brightness && !cfg.paused && !clip && !mapOpen;
+    if(mapOpen){activated=-1;untilEffect=period;}
     const int length=moduleFor(cfg.id)->duration_ms;
     if(reset || interval!=period || pulse)untilEffect=period;
     else if(running && counting){
@@ -331,7 +338,7 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     }
     const bool treePWM=pwmCeiling && cfg.id=="santree";
     const bool relight=treePWM && !clip && cfg.brightness!=outputBrightness;
-    if(reset || (!cfg.paused && cfg.power && !clip) || (was_studio && !clip) || relight){
+    if(reset || (!cfg.paused && cfg.power && !clip && !mapFrame) || (was_studio && !clip) || relight){
         Input in;in.id=cfg.id;in.ms=std::int64_t(elapsed);in.reset=reset;
         if(cfg.id=="solar")in.ms=route.sample(elapsed);
         if(treePWM)in.stable_channel=hub75::stableChannel(cfg.brightness,pwmCeiling);
@@ -355,7 +362,8 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
         if(effect>=0)reaction(raw,in);
         localTime=in.local;
     }
-    const bool cut=reset || pulse || was_studio!=bool(clip);
+    const bool cut=reset || pulse || was_studio!=bool(clip) || was_map!=mapOpen;
+    was_map=mapOpen;
     was_studio=bool(clip);
     Frame out=raw;
     if(clip){
@@ -366,6 +374,7 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
             out=clip->frames[index%clip->frames.size()];
         }
     }
+    else if(mapFrame)out=*mapFrame;
     else if(cfg.id=="clock" || (cfg.overlay && cfg.id!="telemetry" && cfg.id!="networkaddress"))
         drawClock(out,localTime,cfg.id,cfg.clock,true,localMillis,effect);
     out=rotate(out,cfg.rotation);
@@ -381,11 +390,12 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     // Do not refill a cleared history with the previous view.
     if(!app.player.active() && generation==app.generation && trigger==app.trigger && clip==app.clip &&
        cfg.power==app.settings.power && cfg.paused==app.settings.paused &&
-       cfg.rotation==app.settings.rotation && cfg.overlay==app.settings.overlay){
+       cfg.rotation==app.settings.rotation && cfg.overlay==app.settings.overlay &&
+       app.atlas.picture()==mapFrame){
         if(cut)app.recent.clear();
         app.recent.push(out,now);
     }
-    app.clockBackground=raw;
+    app.clockBackground=mapFrame?*mapFrame:raw;
     app.clockTime=localTime;
     app.clockMillis=localMillis;
     app.clockScene=cfg.id;
