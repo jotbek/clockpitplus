@@ -1,0 +1,130 @@
+{
+  "studio": "02.09.02.65",
+  "layers": 90,
+  "support_used": false,
+  "infill": "15%",
+  "nozzle_c": 255.0,
+  "bed_c": 70.0,
+  "density_g_cm3": 1.27,
+  "stl": "03-feet.stl",
+  "project": "03-feet.3mf",
+  "printer": "Bambu Lab P2S 0.4 nozzle",
+  "process": "0.20mm Standard @BBL P2S",
+  "filament": "Generic PETG @BBL P2S",
+  "bed": "Textured PEI Plate",
+  "layer_mm": 0.2,
+  "walls": 4,
+  "size_mm": [
+    109.0,
+    55.808,
+    18.0
+  ],
+  "grams": 27.669,
+  "seconds": 3044,
+  "duration": "0:50:44",
+  "warning": "",
+  "studio_result": {
+    "error_string": "Success.",
+    "layer_height": 0.20000000298023224,
+    "peak_rss_mb": 115.2734375,
+    "plate_index": 0,
+    "return_code": 0,
+    "sliced_plates": [
+      {
+        "feature_type_times": {
+          "Bottom surface": 91.38129425048828,
+          "Bridge": 86.44536590576172,
+          "Custom": 403.0961608886719,
+          "Flush": 26.0,
+          "Gap infill": 0.15447039902210236,
+          "Inner wall": 1007.1483154296875,
+          "Internal solid infill": 216.9476318359375,
+          "Outer wall": 377.4245300292969,
+          "Sparse infill": 614.8224487304688,
+          "Top surface": 55.41920852661133,
+          "Travel": 172.1940155029297,
+          "Undefined": 165.1280517578125
+        },
+        "filament_change_times": 0,
+        "filaments": [
+          {
+            "filament_id": "GFG99",
+            "id": 1,
+            "main_used_g": 27.66917610168457,
+            "total_used_g": 27.66917610168457
+          }
+        ],
+        "id": 1,
+        "layer_filament_change": 0,
+        "main_predication": 2595.94384765625,
+        "obj_cached_cnt": 0,
+        "objects": [
+          {
+            "bbox": {
+              "depth": 55.8076286315918,
+              "height": 18.0,
+              "width": 109.0,
+              "x": 73.5,
+              "y": 100.09617614746094,
+              "z": 0.0
+            },
+            "id": 5,
+            "name": "03-feet.stl",
+            "triangle_count": 184
+          }
+        ],
+        "times": {
+          "conflict_check_time": 0,
+          "detect_overhangs_time": 3,
+          "export_gcode_time": 321,
+          "flush_plan_time": 0,
+          "generate_support_material_time": 21,
+          "infill_generate_time": 61,
+          "infill_time": 111,
+          "ironing_time": 0,
+          "make_perimeters_time": 49,
+          "multifilament_segment_2d_time": 0,
+          "other_slice_time": 14,
+          "prepare_infill_time": 50,
+          "region_split_time": 0,
+          "skirt_brim_time": 0,
+          "slice_layers_time": 13,
+          "sliced_time": 562,
+          "sliced_time_with_cache": 321,
+          "support_detect_time": 0,
+          "support_interface_time": 0,
+          "support_normal_generate_time": 0,
+          "support_toolpath_time": 0,
+          "support_tree_generate_time": 0,
+          "toolpath_time": 17,
+          "wall_time": 36,
+          "wipe_tower_time": 3
+        },
+        "total_predication": 3043.97412109375,
+        "triangle_count": 184,
+        "warning_message": ""
+      }
+    ],
+    "sparse_infill_density": 15.0,
+    "times": {
+      "export_3mf_time": 112,
+      "export_slicedata_time": 0,
+      "export_time": 115,
+      "import_time": 147,
+      "load_slicedata_time": 0,
+      "prepare_time": 150
+    },
+    "upward_compatible_machine": [
+      "Bambu Lab A1 0.4 nozzle",
+      "Bambu Lab H2S 0.4 nozzle",
+      "Bambu Lab H2D 0.4 nozzle",
+      "Bambu Lab H2D Pro 0.4 nozzle",
+      "Bambu Lab H2C 0.4 nozzle",
+      "Bambu Lab X2D 0.4 nozzle",
+      "Bambu Lab A2L 0.4 nozzle",
+      "Bambu Lab H3C 0.4 nozzle",
+      "Bambu Lab P3C 0.4 nozzle"
+    ],
+    "wall_loops": 4
+  }
+}

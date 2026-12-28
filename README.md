@@ -4,6 +4,10 @@ Zegar i 24 moduły na matrycę RGB 64×64. Silnik C++17 działa na Raspberry Pi 
 
 ![Czarna dziura, Meduza i Noc nad miastem. Klatki z silnika C++.](docs/showcase.gif)
 
+Do zestawu z Pi Zero 2 W i Bonnetem przygotowałem [obudowę na biurko](case/README.md). W katalogu są projekty Bambu Studio dla P2S i PETG, części STL, złożenie STEP i mała próbka do sprawdzenia wymiarów matrycy.
+
+<a href="case/README.md"><img src="case/clockpit.png" alt="Wizualizacja obudowy z modułem Czarna dziura" width="510"></a>
+
 <img src="docs/aurora-mobile.png" alt="Panel Clockpit+ na telefonie z podglądem zorzy polarnej" width="300">
 
 ## Co można wyświetlić
