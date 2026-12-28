@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "brightness.hpp"
 #include "clockpit_tunnel.hpp"
 #include <cstdio>
 #include <cstring>
@@ -182,7 +183,7 @@ void App::step(int direction,bool automatic){
     int at=it==ids.end()?(direction>0?-1:0):int(it-ids.begin());
     choose(ids[(at+n+direction)%n]);
 }
-Frame Renderer::render(Time::time_point now) {
+Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     std::unique_lock<std::mutex> g(app.guard);
     if(app.clip && app.clip->remaining(now)==0){app.clip.reset();app.plan();}
     if(!app.clip && app.settings.slideshow && app.settings.power && !app.settings.paused &&
@@ -200,9 +201,14 @@ Frame Renderer::render(Time::time_point now) {
         elapsed+=duration<double,std::milli>(now-last).count()*cfg.speed;
     last=now;
     if(pulse)activated=elapsed;
-    if(reset || (!cfg.paused && cfg.power && !clip) || (was_studio && !clip)){
+    const bool treePWM=pwmCeiling && cfg.id=="santree";
+    const bool relight=treePWM && !clip && cfg.brightness!=outputBrightness;
+    if(reset || (!cfg.paused && cfg.power && !clip) || (was_studio && !clip) || relight){
         Input in;in.id=cfg.id;in.ms=std::int64_t(elapsed);in.reset=reset;
-        auto t=std::time(nullptr);localtime_r(&t,&in.local);
+        if(treePWM)in.stable_channel=hub75::stableChannel(cfg.brightness,pwmCeiling);
+        // A paused tree can change exposure without advancing the clock or motion.
+        if(relight && cfg.paused && !reset)in.local=localTime;
+        else {auto t=std::time(nullptr);localtime_r(&t,&in.local);}
         if(activated>=0){
             auto age=std::int64_t(elapsed-activated);
             if(cfg.id=="tunnel" && age<4000)in.boost_ms=int(age);

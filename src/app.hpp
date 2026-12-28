@@ -97,7 +97,7 @@ struct Renderer {
     Time::time_point last{};
     bool was_studio=false;
     explicit Renderer(App& a):app(a){}
-    Frame render(Time::time_point now);
+    Frame render(Time::time_point now,int pwmCeiling=0);
 };
 std::string rgb_bytes(const Frame&);
 void make_thumbs(App&);

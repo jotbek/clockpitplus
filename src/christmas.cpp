@@ -21,8 +21,12 @@ struct Tree {
     Sample pixels[side][side];
     Light lamps[160];
     int lights=0;
+    int shadow;
     float t,angle,tilt,zoom,show;
     explicit Tree(const Input& in) {
+        // Stop lifting once shadows reach the midtones. Very low brightness
+        // must still be able to dim all the way to black.
+        shadow=std::clamp(in.stable_channel,137,200);
         t=(in.ms%120000)*.001f;
         angle=t*tau/15+.12f*std::sin(t*tau/5);
         tilt=.102f+.034f*std::sin(t*tau/10);
@@ -227,11 +231,11 @@ struct Tree {
     // At normal exposure a channel below 131 can quantize to zero on the
     // two-plane panel. Give solid surfaces a continuous shadow tone, keeping
     // the cooler highlights on the lit faces and the dark silhouette intact.
-    static void shadeSolid(unsigned char* rgb){
+    void shadeSolid(unsigned char* rgb)const{
         const int peak=std::max({rgb[0],rgb[1],rgb[2]});
         constexpr int floor=137, knee=200;
         if(!peak||peak>=knee)return;
-        const int target=floor+(knee-floor)*peak*peak*peak/(knee*knee*knee);
+        const int target=std::max(shadow,floor+(knee-floor)*peak*peak*peak/(knee*knee*knee));
         for(int i=0;i<3;i++){
             const int v=rgb[i];
             rgb[i]=v+(target-peak)*v*v/(peak*peak);

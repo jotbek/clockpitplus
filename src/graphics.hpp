@@ -69,6 +69,7 @@ struct Input {
     std::tm local{};
     bool reset=false;
     int boost_ms=-1;
+    int stable_channel=0;
 };
 void effects(Frame&,const Input&);
 void motion(Frame&,const Input&);

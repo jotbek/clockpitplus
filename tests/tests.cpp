@@ -160,9 +160,10 @@ void festive(){
         Input input;
         input.ms=ms;
         if(ms%15000==3750)input.boost_ms=2200;
-        Frame tree;
-        christmas(tree,input);
-        for(int level : {64,255,510}){
+        for(int level : {32,39,51,64,255,510}){
+            input.stable_channel=hub75::stableChannel(level,160);
+            Frame tree;
+            christmas(tree,input);
             encoder.encode(tree.data,ms,packed,level,160);
             check(hub75::valid(packed) && packed.peak<=80,"Christmas scan peak");
             int holes=0,leaks=0;
@@ -183,6 +184,22 @@ void festive(){
             check(!holes && !leaks,"Christmas foliage stays solid against black");
         }
     }
+    app.hardware_pwm=true;
+    app.choose("santree");
+    renderer.render(t+140s,160);
+    auto angle=renderer.render(t+146692ms,160);
+    app.settings.paused=true;
+    app.settings.brightness=39;
+    auto dim=renderer.render(t+147s,160);
+    check(dim.data!=angle.data && renderer.outputBrightness==39,"relight a paused tree");
+    check(dim.data==renderer.render(t+149s,160).data,"paused shadows stay still");
+    app.settings.brightness=255;
+    check(angle.data==renderer.render(t+150s,160).data,"restore exact branch positions");
+    Input sameAngle;
+    sameAngle.ms=6692;
+    Frame unchanged;
+    christmas(unchanged,sameAngle);
+    check(angle.data==unchanged.data,"brightness at normal exposure is unchanged");
 }
 
 void controls() {
@@ -587,6 +604,10 @@ void panel() {
         int previous=0;
         for(int level=0;level<=hub75::brightnessLimit(cap);++level) {
             const auto width=hub75::exposureTicks(level,cap);
+            const int stable=hub75::stableChannel(level,cap);
+            const double gain=hub75::colorGain(level,cap);
+            check(stable==256 ? gain<1./3 : std::lround(encoder.curve.at(stable)*gain)>=256,
+                  "stable channel survives the lowest dither rank");
             check(width>=20 && width<=cap && width>=previous,"bounded OE duration");
             if(level<=255)check(width==std::max(20,(level*std::min(cap,80)+254)/255),
                                 "previously saved levels retain their pulse widths");

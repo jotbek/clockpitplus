@@ -57,7 +57,7 @@ struct Encoder {
     int lastBrightness=-1,lastCeiling=0;
     Encoder() {
         for (int i=0;i<256;++i)
-            curve[i]=unsigned(std::lround(768*std::pow(i/255.0,1.65)));
+            curve[i]=unsigned(std::lround(768*std::pow(i/255.0,CHANNEL_GAMMA)));
     }
     void encode(const Pixels &pixels, int timestamp, Frame &f, int brightness=255,int ceiling=20) {
         f=Frame{};
@@ -68,7 +68,7 @@ struct Encoder {
         if(brightness!=lastBrightness || ceiling!=lastCeiling) {
             // Apply the remaining gain after the colour curve. One unit of
             // exposure has 256 spatial steps.
-            const double gain=double(brightness*referenceTicks(ceiling))/(255*exposureTicks(brightness,ceiling));
+            const double gain=colorGain(brightness,ceiling);
             for(unsigned i=0;i<256;++i)
                 weighted[i]=unsigned(std::lround(curve[i]*gain));
             lastBrightness=brightness;

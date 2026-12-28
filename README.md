@@ -42,7 +42,7 @@ The [web panel](web/) bundles the HTML, CSS and JavaScript it needs. All control
 
 Open **Gallery → Christmas tree 3D**. The tree rotates every 15 seconds at normal speed. Seven tiers of branches, glass ornaments, presents and a spiral of lights share a depth buffer. Tap **Light show** to send a wave down the branches and release sparks from the star. The effect lasts five seconds at 1× speed. The scene keeps its original `santree` ID so favorites and playlists continue to work.
 
-Solid surfaces use a softer shadow curve so the two-plane panel can show the darker branches without gaps at normal brightness. The outer edges keep their antialiasing and the sky stays black between snowflakes.
+Solid surfaces use a softer shadow curve so the two-plane panel can show darker branches. On the extended PWM profile this also compensates for dimming down to 32/255 (about 13%). Below that level more pixels switch off to keep dimming. The outer edges keep their antialiasing and the sky stays black between snowflakes.
 
 ## Pixel Studio
 
