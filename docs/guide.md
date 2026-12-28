@@ -55,6 +55,12 @@ Tap the preview label to switch modes. **Live** targets 25 FPS, **Lite** targets
 
 Select **Atlas → Open map**. Search for a street, pan with your finger or mouse, and switch between an overhead view and 3D buildings. Select **Pin view on LED** to leave that view on the clock. [Gestures, terrain and map credits](atlas.md)
 
+### Blue morpho
+
+<img src="morpho.gif" width="256" alt="The blue morpho loops over a meadow, settles on a pink flower and later visits an orange one.">
+
+Follow the butterfly into the distance. As the camera catches up, watch the stem dip under its weight. The next flight approaches from the other side. Tap **Butterfly swarm** at any point to call in its companions. This preview runs at 1.25×.
+
 ### Koi pond
 
 <img src="koi.gif" width="256" alt="Two koi chase a dragonfly, dodge a leaping frog and circle their young. Fireflies gather around a crescent moon.">

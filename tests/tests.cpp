@@ -96,6 +96,42 @@ void new_scenes() {
     }
 }
 
+void morpho_flight() {
+    Input in;in.id="butterfly";
+    Frame f;
+    auto image=[&](int ms,int boost=-1){
+        in.ms=ms;in.boost_ms=boost;butterfly(f,in);
+        return f;
+    };
+    struct View {int blue=0,x=0,gold=0,nectar=0;};
+    auto view=[&](int ms){
+        image(ms);
+        View v;
+        for(int x=0;x<64;x++)for(int y=0;y<64;y++){
+            auto c=f.get(x,y);
+            if(c.b>90&&c.b>c.r+52){v.blue++;v.x+=x;}
+            if(y>=39&&c.r>205&&c.g>145&&c.b<90){v.gold++;v.nectar+=x;}
+        }
+        check(v.blue>25,"morpho remains visible at a distance");
+        v.x/=v.blue;
+        if(v.gold)v.nectar/=v.gold;
+        return v;
+    };
+    for(int lap:{0,24600}){
+        auto close=view(lap),out=view(lap+5100),across=view(lap+7600);
+        check(close.blue>out.blue*2 && view(lap+24300).blue>across.blue*2,
+              "morpho recedes and returns to a close-up");
+        check(std::abs(out.x-across.x)>24,"flight crosses the panel");
+        auto perched=view(lap+17800);
+        check(perched.gold>28 && (lap?perched.nectar<31:perched.nectar>32),
+              "the two approaches land on opposite sides of the meadow");
+        check(view(lap+22800).gold<15,"the blossom leaves the frame after takeoff");
+        auto still=image(lap+17800);
+        check(still.data!=image(lap+18500).data,"the wings move on the blossom");
+        check(still.data==image(lap+17800,5000).data,"a swarm returns to the landing pose");
+    }
+}
+
 void atlas_flights(){
     const auto* slot=moduleFor("aurora");
     check(slot&&std::string(slot->en)=="Atlas","favorites keep the old gallery slot");
@@ -1208,6 +1244,7 @@ int self_test() {
         studio();
         festive();
         new_scenes();
+        morpho_flight();
         pond_life();
         atlas_flights();
         aquarium_life();
