@@ -59,6 +59,19 @@ async function test(){
     });
     const begin=Date.now();
     await p.goto(host);
+    const cadence=await p.evaluate(()=>{
+      const rate=16000,quiet=new Int16Array(914),oneTick=quiet.length/2;
+      const left=quiet.slice(),right=quiet.slice();
+      left[0]=-1;right[right.length-1]=1;
+      const adjust=(s,ms)=>gameAudioFrames(s,rate,ms/1000);
+      // Reproduce a backed-up queue after a suspended audio clock, then
+      // a short queue. Nothing audible may be dropped in either case.
+      let ahead=.224;
+      for(let n=0;n<8;n++)ahead+=(gameAudioFrames(quiet,rate,ahead)-oneTick)/rate;
+      return [Math.round(ahead*1000),adjust(quiet,12),adjust(quiet,64),adjust(quiet,120),
+        adjust(left,12),adjust(right,224),adjust(right,12),adjust(left,224)];
+    });
+    assert.deepEqual(cadence,[81,1289,457,0,457,457,457,457]);
     const launch=p.locator('#gameLaunch');
     await launch.waitFor({state:'visible'});
     console.log('Load',Date.now()-begin,'ms');

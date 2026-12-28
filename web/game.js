@@ -1,5 +1,14 @@
 'use strict';
 
+// The game and the browser's audio output have separate clocks. Adjust
+// the queue only inside completely silent stereo blocks. A sound in either
+// channel keeps its original sample count, sample rate and pitch.
+function gameAudioFrames(samples,rate,lead){
+  const frames=samples.length/2;
+  if((lead>=.032&&lead<=.096)||samples.some(value=>value!==0))return frames;
+  return Math.max(0,frames+Math.round((.064-lead)*rate));
+}
+
 // Private game controller. The game and saves live on the Pi. This tab
 // receives only pictures and short batches of stereo sound effects.
 (()=>{
@@ -49,16 +58,21 @@
   function enqueueAudio(samples,rate){
     if(!audible||!speaker||speaker.ctx.state!=='running'||!samples.length)return;
     const {ctx:ac,queue}=speaker;
-    if(speaker.until>ac.currentTime+.28)flushAudio();
-    const length=samples.length/2,buffer=ac.createBuffer(2,length,rate);
-    const l=buffer.getChannelData(0),r=buffer.getChannelData(1);
-    for(let i=0;i<length;i++){
-      l[i]=samples[2*i]/32768;r[i]=samples[2*i+1]/32768;
+    const now=ac.currentTime;
+    if(speaker.until>now+.28)flushAudio();
+    if(speaker.until<now+.002)speaker.until=now+.064;
+    const length=gameAudioFrames(samples,rate,speaker.until-now);
+    if(!length)return;
+    const buffer=ac.createBuffer(2,length,rate);
+    if(length*2===samples.length){
+      const l=buffer.getChannelData(0),r=buffer.getChannelData(1);
+      for(let i=0;i<length;i++){
+        l[i]=samples[2*i]/32768;r[i]=samples[2*i+1]/32768;
+      }
     }
     const source=ac.createBufferSource();
     source.buffer=buffer;source.connect(ac.destination);
     source.onended=()=>queue.delete(source);
-    if(speaker.until<ac.currentTime+.002)speaker.until=ac.currentTime+.064;
     source.start(speaker.until);queue.add(source);
     speaker.until+=buffer.duration;
   }
