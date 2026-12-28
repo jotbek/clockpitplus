@@ -84,6 +84,7 @@ struct App {
 struct Renderer {
     App& app;
     Frame raw;
+    int outputBrightness=255;
     unsigned generation=0,trigger=0;
     double elapsed=0,activated=-1;
     Time::time_point last{};

@@ -53,9 +53,9 @@ int run(PwmBus &bus){
     constexpr int fd=STDIN_FILENO;
     ScanGuard guard;
     Frame frame;
-    if(!reply(fd,Ack::ready))return 9;
-    std::fprintf(stderr,"HUB75 hardware PWM active, GPIO18 drives OE, GPIO4 monitors OE, pulses %u/%u us\n",
-                 bus.period/10,bus.period/5);
+    if(!reply(fd,greeting(bus.ceiling)))return 9;
+    std::fprintf(stderr,"HUB75 hardware PWM active, GPIO18 drives OE, GPIO4 monitors OE, max pulses %u/%u us\n",
+                 bus.ceiling/10,bus.ceiling/5);
     auto next=Clock::now();
     while(!stopping){
         const auto n=recv(fd,&frame,sizeof frame,MSG_TRUNC);
@@ -69,7 +69,7 @@ int run(PwmBus &bus){
         // a client sends faster than the normal animation loop.
         if(Clock::now()<next)std::this_thread::sleep_until(next);
         if(stopping)break;
-        if(!bus.ready()){
+        if(!bus.dim(frame.brightness)){
             bus.blank();
             reply(fd,Ack::locked);
             std::fputs("PWM failed idle check before scan\n",stderr);

@@ -47,6 +47,8 @@ bool scan(Port &b, const Frame &f, const volatile std::sig_atomic_t &quitting, S
                 }
                 b.clear(DATA);
                 b.set(LAT);
+                // Drain the write before measuring the latch pulse, as for CLK.
+                (void)b.level();
                 delay_ns(1000);
                 if (Word actual=b.level();actual!=(addr|OE|LAT)) {
                     b.blank();
@@ -74,8 +76,8 @@ bool scan(Port &b, const Frame &f, const volatile std::sig_atomic_t &quitting, S
 
 enum class Result { displayed, dropped, locked };
 
-// A missed shift clock can corrupt the whole row. Abandon the scan without
-// latching the suspect data. Only an isolated missing CLK bit is recoverable.
+// A missed shift or latch edge can corrupt the whole row. Abandon the
+// scan with OE inactive. A new complete shift can replace a suspect latch.
 struct ScanGuard {
     bool locked=false;
     unsigned long long errors=0;
@@ -99,9 +101,11 @@ struct ScanGuard {
         const bool settled=idle && bus.level()==OE;
         const bool clock_only=fault.column>=0 && (fault.expected&CLK) &&
                               (fault.expected^fault.actual)==CLK;
-        // A second fault in five seconds, a bad control line, or a bus
+        const bool latch_only=fault.column<0 && (fault.expected&LAT) &&
+                              (fault.expected^fault.actual)==LAT;
+        // A second fault in five seconds, any other signal error, or a bus
         // that cannot be blanked reliably requires operator intervention.
-        locked=!clock_only || !settled || (errors && now-last<std::chrono::seconds(5));
+        locked=!(clock_only || latch_only) || !settled || (errors && now-last<std::chrono::seconds(5));
         last=now;
         ++errors;
         return locked ? Result::locked : Result::dropped;

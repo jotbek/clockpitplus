@@ -249,7 +249,9 @@ Frame Renderer::render(Time::time_point now) {
     out=rotate(out,cfg.rotation);
     if(!cfg.power)out.clear();
     g.lock();app.preview=out;g.unlock();
-    if(cfg.brightness!=255)for(auto &v:out.data)v=std::uint8_t((v*cfg.brightness+127)/255);
+    outputBrightness=app.hardware_pwm?cfg.brightness:255;
+    if(!app.hardware_pwm && cfg.brightness!=255)
+        for(auto &v:out.data)v=std::uint8_t((v*cfg.brightness+127)/255);
     return out;
 }
 }

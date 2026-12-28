@@ -1,11 +1,11 @@
 #pragma once
-#include "hub75_gpio.hpp"
+#include "hub75_frame.hpp"
 #include <cstdio>
 
 // BCM2837 only. A 4--18 link on the single RGB Matrix Bonnet is required.
 // PWM0 generates active-low OE. GPIO4 remains an input for readback.
-// PLLD / 50 gives 10 ticks per microsecond. The local service selects
-// a fixed range for its lifetime. Frames cannot change the hardware limits.
+// PLLD / 50 gives 10 ticks per microsecond. The local service fixes the
+// ceiling. Frames may only request brightness levels within that envelope.
 namespace hub75 {
 constexpr Word pwmTicks(const char *us){
     if(!us)return 20;
@@ -25,11 +25,12 @@ struct PwmBus : Bus {
     static constexpr Word IDLE=INVERT|USE_FIFO, RUN=IDLE|bit(0);
     static constexpr Word EMPTY=bit(1), FAULTS=bit(2)|bit(3)|bit(8);
     static constexpr Word FEEDBACK=bit(18);
-    const Word period;
+    const Word ceiling;
+    Word period;
     Word oldClock=0,oldDivider=0,oldRange=0;
     bool clockOwned=false,pinsOwned=false;
     PwmBus(volatile Word *g,volatile Word *p,volatile Word *c,Word ticks)
-        :Bus{g},pwm(p),clock(c),period(ticks){}
+        :Bus{g},pwm(p),clock(c),ceiling(ticks),period(ticks){}
     PwmBus(const PwmBus&)=delete;
     ~PwmBus(){shutdown();}
 
@@ -51,6 +52,18 @@ struct PwmBus : Bus {
         auto deadline=Clock::now()+std::chrono::milliseconds(2);
         do{if(bool(clock[CLKCTL]&BUSY)==busy)return true;}while(Clock::now()<deadline);
         return false;
+    }
+    bool dim(int brightness){
+        if(brightness<0 || brightness>255 || !ready())return false;
+        const Word next=exposureTicks(brightness,ceiling);
+        if(next==period)return true;
+        if(next<20 || next>ceiling || (pwm[CTL]&1) || (pwm[STA]&(EMPTY|FAULTS))!=EMPTY)
+            return false;
+        // Change range only between complete scans, with OE inactive.
+        period=next;
+        pwm[RANGE]=next;
+        delay_ns(10000);
+        return ready();
     }
     static bool error(const char *msg){
         std::fprintf(stderr,"PWM: %s\n",msg);

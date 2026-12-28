@@ -11,8 +11,14 @@ namespace hub75 {
 // A local, fixed-size exchange. Only a validated set of masks crosses to
 // the scanner. No addresses, register values, timings or FDs are accepted.
 static_assert(std::is_trivially_copyable_v<Frame>);
-static_assert(sizeof(Frame)==82188);
-enum class Ack:std::uint32_t { ready=0x43500101, shown, dropped, locked, closed };
+static_assert(sizeof(Frame)==82192);
+// The versioned greeting advertises the worker's ceiling in 100 ns units.
+enum class Ack:std::uint32_t { shown=0x43500201, dropped, locked, closed };
+inline Ack greeting(unsigned ceiling){return Ack(0x43500300u+ceiling);}
+inline int readCeiling(Ack ack){
+    for(int ticks:{20,30,40,60,80})if(ack==greeting(ticks))return ticks;
+    return 0;
+}
 inline bool sendPacket(int fd,const void *data,std::size_t length){
     ssize_t n;
     do {n=send(fd,data,length,MSG_NOSIGNAL);} while(n<0 && errno==EINTR);
@@ -24,6 +30,7 @@ inline bool reply(int fd,Ack ack){
 
 class PwmClient {
     int fd=-1;
+    int ceiling=0;
     bool connected=false;
     Ack readAck(){
         Ack ack{};
@@ -37,6 +44,7 @@ public:
     PwmClient()=default;
     PwmClient(const PwmClient&)=delete;
     ~PwmClient(){finish();}
+    int maxTicks() const { return ceiling; }
     bool openSocket(){
         const int sock=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0);
         if(sock<0)return false;
@@ -56,7 +64,8 @@ public:
             finish();
             return false;
         }
-        connected=readAck()==Ack::ready;
+        ceiling=readCeiling(readAck());
+        connected=ceiling!=0;
         if(!connected)finish();
         return connected;
     }

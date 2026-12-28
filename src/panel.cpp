@@ -36,7 +36,7 @@ struct Exchange {
     bool ready=false,done=false;
     Clock::time_point start=Clock::now();
     double prepare_ms=0;
-    void produce(App& app) {
+    void produce(App& app,int ceiling) {
         pin_thread(3);
         Encoder encoder;
         Renderer renderer(app);
@@ -52,7 +52,7 @@ struct Exchange {
             const int ms=int(elapsed%86400000)/20*20;
             const auto render_start=Clock::now();
             if (ms!=last) { pixels=renderer.render(Clock::now()); last=ms; }
-            encoder.encode(pixels.data,ms,*target);
+            encoder.encode(pixels.data,ms,*target,renderer.outputBrightness,ceiling);
             guard.lock();
             prepare_ms=duration<double,std::milli>(Clock::now()-render_start).count();
             ready=true;
@@ -82,7 +82,6 @@ struct Counters {
 static int play(App& app,Bus *bus,PwmClient *pwm=nullptr) {
     if(bus) {bus->blank();pin_thread(2);}
     Exchange q;
-    std::thread render(&Exchange::produce,&q,std::ref(app));
     hub75::Frame *front=&q.frames[0];
     Counters stats;
     int last=-1, reports=0;
@@ -94,6 +93,8 @@ static int play(App& app,Bus *bus,PwmClient *pwm=nullptr) {
         std::lock_guard<std::mutex> lock(app.guard);
         app.stats.panel_fault=true;
     }
+    const int ceiling=pwm && !safety.locked?pwm->maxTicks():20;
+    std::thread render(&Exchange::produce,&q,std::ref(app),ceiling);
     double prep=0,total_ms=0;
     while(!quitting && !app.stop) {
         if(!q.take(front,prep)){

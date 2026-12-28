@@ -158,6 +158,10 @@ void controls() {
     check(app.preview.data==base.data, "preview before brightness control");
     for (std::size_t i = 0; i < dim.data.size(); ++i)
         if (dim.data[i]!=(base.data[i]+1)/3) throw std::runtime_error("brightness");
+    app.hardware_pwm=true;
+    check(renderer.render(t+3s).data==base.data && renderer.outputBrightness==85,
+          "PWM keeps the unscaled RGB frame and brightness together");
+    app.hardware_pwm=false;
     app.settings.brightness = 255;
     app.settings.power = false;
     check(lit(renderer.render(t+4s))==0, "power off");
@@ -258,7 +262,7 @@ void telemetry() {
 struct TestBus {
     hub75::Word pins=hub75::OE, mismatch=hub75::CLK;
     int enables=0,latches=0;
-    bool badMode=false,stuck=false,pulseFault=false;
+    bool badMode=false,stuck=false,pulseFault=false,missLatch=false;
     bool pulse(unsigned) {
         if(pulseFault)return false;
         clear(hub75::OE); set(hub75::OE);
@@ -273,6 +277,7 @@ struct TestBus {
         if(mask&hub75::OE)++enables;
     }
     hub75::Word level() const {
+        if(missLatch && (pins&hub75::LAT))return pins&~hub75::LAT;
         return (pins&hub75::CLK)?pins^mismatch:pins;
     }
     void blank(){pins=hub75::OE|(stuck?hub75::LAT:0);}
@@ -306,8 +311,21 @@ void fault_handling() {
     for (auto error : {hub75::OE,hub75::RED,hub75::LAT,hub75::ADDR}) {
         TestBus fake; fake.mismatch=error;
         check(hub75::ScanGuard{}.refresh(fake,packed,stop,fault,now)==Result::locked &&
-              !fake.enables,"only a missing clock is recoverable");
+              !fake.enables,"unexpected shift levels must lock");
     }
+    TestBus latch;
+    latch.mismatch=0;
+    latch.missLatch=true;
+    hub75::ScanGuard latchGuard;
+    check(latchGuard.refresh(latch,packed,stop,fault,now)==Result::dropped &&
+          latch.latches==1 && !latch.enables && latch.level()==hub75::OE,
+          "never enable a row after missing a latch");
+    latch.missLatch=false;
+    check(latchGuard.refresh(latch,packed,stop,fault,now+15ms)==Result::displayed &&
+          latch.enables==2 && latch.latches==3,"replace the suspect latch with a complete row");
+    latch.missLatch=true;
+    check(latchGuard.refresh(latch,packed,stop,fault,now+1s)==Result::locked &&
+          latch.enables==2,"repeated latch faults lock output");
     for(bool badMode : {false,true}){
         TestBus fake; fake.badMode=badMode; fake.stuck=!badMode;
         check(hub75::ScanGuard{}.refresh(fake,packed,stop,fault,now)==Result::locked,
@@ -329,6 +347,8 @@ void pwm_link() {
     static_assert(hub75::pwmTicks("6")==60 && hub75::pwmTicks("8")==80);
     static_assert(!hub75::pwmTicks("") && !hub75::pwmTicks("0") && !hub75::pwmTicks("5"));
     static_assert(!hub75::pwmTicks("9") && !hub75::pwmTicks("60") && !hub75::pwmTicks("-1"));
+    check(hub75::readCeiling(hub75::greeting(81))==0 &&
+          hub75::readCeiling(hub75::Ack(0x43500101))==0,"reject unsafe or obsolete PWM greeting");
     using hub75::Ack;
     using hub75::Result;
     hub75::Frame frame,decoded;
@@ -342,7 +362,8 @@ void pwm_link() {
     int pair[2];
     auto connect_pair=[&]{
         check(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair)==0,"PWM local socket pair");
-        check(hub75::reply(pair[1],Ack::ready) && client.handshake(pair[0]),"PWM handshake");
+        check(hub75::reply(pair[1],hub75::greeting(80)) && client.handshake(pair[0]) &&
+              client.maxTicks()==80,"PWM handshake");
     };
     connect_pair();
     for (auto ack:{Ack::shown,Ack::dropped,Ack::shown}) {
@@ -404,6 +425,48 @@ void panel() {
         }
     }
     check(sum==encoder.curve[137], "dither energy over 256 scans");
+    for (int cap:{20,30,40,60,80}) {
+        int previous=0;
+        for(int level=0;level<=255;++level) {
+            const auto width=hub75::exposureTicks(level,cap);
+            check(width>=20 && width<=cap && width>=previous,"bounded OE duration");
+            previous=width;
+        }
+        check(previous==cap,"full brightness uses configured OE duration");
+    }
+    source.clear();
+    source.set(0,0,{255,0,0});
+    source.set(1,0,{0,255,0});
+    source.set(2,0,{0,0,255});
+    for(int brightness:{0,1,26,39,62,64,127,254,255}){
+        int hits[3]{},energy[3]{};
+        const int ticks=hub75::exposureTicks(brightness,80);
+        for(int n=0;n<128;++n){
+            encoder.encode(source.data,n,packed,brightness,80);
+            check(hub75::valid(packed),"dimmed frame validation");
+            for(int c=0;c<3;++c){
+                int weight=0;
+                for(int p=0;p<2;++p){
+                    const auto channel=packed.rows[p][0].mask[0][c];
+                    check(!channel || channel==hub75::bit(hub75::lines[c]),"preserve RGB separation");
+                    if(channel)weight+=1<<p;
+                }
+                hits[c]+=weight!=0;
+                energy[c]+=ticks*weight;
+            }
+        }
+        for(int c=0;c<3;++c){
+            check(std::abs(energy[c]-128*3*80*brightness/255.)<=ticks+1,"linear global dimming");
+            if(brightness>=26)check(hits[c]==128,"saturated bars stay visible on every scan");
+            if(!brightness)check(!hits[c],"zero brightness remains dark");
+        }
+    }
+    packed.brightness=-1;
+    check(!hub75::valid(packed),"invalid negative brightness");
+    packed.brightness=256;
+    check(!hub75::valid(packed),"invalid high brightness");
+    packed.brightness=0;
+    check(!hub75::valid(packed),"zero brightness with active output");
 }
 } // namespace
 
