@@ -253,8 +253,9 @@ void App::step(int direction,bool automatic){
 Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     std::unique_lock<std::mutex> g(app.guard);
     if(app.clip && app.clip->remaining(now)==0){app.clip.reset();app.plan();}
-    if(!app.clip && !app.effectRemaining && app.settings.slideshow && app.settings.power && !app.settings.paused &&
-       now>=app.next_slide)app.step(1,true);
+    const bool slideDue=!app.clip && app.settings.slideshow && app.settings.power &&
+                        !app.settings.paused && now>=app.next_slide;
+    if(slideDue && !app.effectRemaining)app.step(1,true);
     auto cfg=app.settings;
     auto clip=app.clip;
     const bool reset=generation!=app.generation;
@@ -276,8 +277,11 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     else if(running && counting){
         untilEffect-=delta;
         if(untilEffect<=0){
-            if(activated<0 || elapsed-activated>=length)pulse=true;
-            untilEffect+=period*(1+std::floor(-untilEffect/period));
+            // Let an overdue slide take the first free frame. Count a new
+            // interval from the frame actually shown so a late start does
+            // not shorten the next interval and skip a five-second effect.
+            if(!slideDue && (activated<0 || elapsed-activated>=length))pulse=true;
+            untilEffect=period;
         }
     }
     counting=running;interval=period;

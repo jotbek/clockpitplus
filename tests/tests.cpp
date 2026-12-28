@@ -206,6 +206,18 @@ void automatic_effects(){
     step(313100);check(app.effectRemaining==7700,"no backlog after a delayed frame");
     app.settings.autoEffect=0;step(313120);
     check(!app.autoRemaining&&app.effectRemaining>0,"disabling timer lets an action finish");
+    app.settings.autoEffect=5;app.settings.speed=1;
+    app.choose("clock");step(320000);step(325017);
+    check(app.effectRemaining==5000&&app.autoRemaining==5000,"late start gets a full interval");
+    step(330005);step(330018);
+    check(app.effectRemaining==5000,"frame jitter must not drop every other action");
+    app.settings.playlist={"clock","rainbow"};app.settings.slideshow=8;
+    app.choose("clock");app.next_slide=t+348s;
+    step(340000);step(345000);step(348000);
+    check(app.effectRemaining==2000&&app.settings.id=="clock","slideshow waits for running action");
+    step(350000);step(350020);
+    check(!app.effectRemaining&&app.settings.id=="rainbow"&&app.autoRemaining==5000,
+          "repeating action must not starve an overdue slideshow");
 }
 
 void solar_trip(){
