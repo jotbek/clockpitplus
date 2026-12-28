@@ -4,13 +4,13 @@ A PETG enclosure for a 64×64 P2.5 RGB matrix, a Raspberry Pi Zero 2 W and an Ad
 
 ![Enclosure rendering with the Black hole animation](clockpit.png)
 
-The CAD model passed nominal clearance checks and the projects were sliced in Bambu Studio. The first 161.6 mm gauge has been printed and fits both axes of one S2 with slight clearance. Thread size, insert locations and the assembled enclosure still need a physical fit check.
+The CAD model passed nominal clearance checks and the projects were sliced in Bambu Studio. The first 161.6 mm gauge has been printed and fits both axes of one S2 with slight clearance. The insert offset from the edge, thread size and assembled enclosure still need a physical fit check.
 
 ## Screw-on S2 version
 
 The [S2 body](bambu/01-body-s2.3mf) uses four mounting tabs along two opposite edges. It accepts the original back and feet and keeps the 161.6 mm pocket. Use either this body or the original adhesive version. The small holes in the original **00-fit** gauge are for testing cover screws.
 
-**Print [00-s2-corner](bambu/00-s2-corner.3mf) before the screw-on body.** The working dimensions come from a photograph of a 160 mm panel. The estimated center spacing is 90 mm along one edge and 148 mm across the panel, placing the centers 6 mm in from the edge. The slots are 9.4 × 5.6 mm. Check the actual hardware before committing to a large print.
+**Print [00-s2-corner](bambu/00-s2-corner.3mf) before the screw-on body.** The two insert centers on the same edge of the reference S2 measure **90 mm apart**. The design centers this pair on a 160 mm edge, placing each center 35 mm from the nearest corner along that edge. The 6 mm inset from the edge is an estimate from a photograph, giving 148 mm between opposite rows. Check the inset with the gauge before committing to a large print. The slots are 9.4 × 5.6 mm.
 
 <img src="s2-corner.png" alt="The corner gauge resting over two brass inserts with the raised lips outside the frame" width="420"> <img src="s2-body.png" alt="Rear view with the cover removed. Three screws are shown installed and the last slot is open to show the insert." width="420">
 

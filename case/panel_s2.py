@@ -3,9 +3,9 @@ import cadquery as cq
 from model import (PANEL, POCKET, GAP, SIDE, SEAT, WALL, LEDGE, OUT,
                    assembly, export, lid, peg, shell, stand)
 
-# Estimated from a photograph of a 160 mm S2. Both dimensions are adjustable.
-SPACING = 90.0
-INSET = 6.0
+# Distances in mm, measured to the center of each brass insert.
+SPACING = 90.0              # measured between inserts on the same S2 edge
+INSET = 6.0                 # estimated from a photo, check with the gauge
 TAB = 3.6                   # 18 layers at 0.20 mm, also used in the test print
 SLOT_L, SLOT_W = 9.4, 5.6   # overall length and width
 ACCESS = 15.6               # bridge between lateral supports
