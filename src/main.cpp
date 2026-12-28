@@ -41,6 +41,7 @@ int main(int argc,char **argv){
     else app.url="http://127.0.0.1:"+std::to_string(port);
     app.metrics=sample_metrics();
     load_settings(app,file);
+    app.player.configure(app.simulate);
     app.plan();
     make_thumbs(app);
     std::atomic<bool> failed=false;

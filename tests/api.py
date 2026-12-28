@@ -5,6 +5,7 @@ import json
 import os
 import secrets
 import socket
+import struct
 import subprocess
 import tempfile
 import time
@@ -23,7 +24,7 @@ BLACK = bytes(64 * 64 * 3)
 
 class SimulatorAPI(unittest.TestCase):
     @contextmanager
-    def simulator(self, directory, proxy=False):
+    def simulator(self, directory, proxy=False, game=False):
         with socket.socket() as sock:
             sock.bind((HOST, 0))
             self.port = sock.getsockname()[1]
@@ -33,6 +34,9 @@ class SimulatorAPI(unittest.TestCase):
         env = os.environ.copy()
         env.pop("CLOCKPIT_TOKEN_FILE", None)
         env.pop("CLOCKPIT_ORIGIN", None)
+        env.pop("CLOCKPIT_GAME_DIR", None)
+        if game:
+            env.update(CLOCKPIT_GAME_DIR=os.environ["CLOCKPIT_TEST_GAME"], STATE_DIRECTORY=str(directory))
         if proxy:
             self.origin = PROXY_ORIGIN
             token = directory / "token"
@@ -441,6 +445,85 @@ class SimulatorAPI(unittest.TestCase):
                 saved = json.loads(self.settings.read_text(encoding="utf-8"))
                 for key, value in changes.items():
                     self.assertEqual(saved[key], value, key)
+
+    def test_game_disabled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.simulator(Path(tmp), proxy=True):
+                self.assertEqual(self.state()["game"]["title"], "")
+                self.request("/api/game", {"op": "start"}, 403, Origin=None)
+                self.request("/api/game", {"op": "start"}, 404)
+                self.request("/api/game", {"op": "start", "file": "other.wad"}, 400)
+                self.request("/api/game", {"op": "stop", "id": "stale"}, 409)
+                self.request("/api/game", {"op": "input", "id": "x"*512}, 400)
+
+    @unittest.skipUnless(os.environ.get("CLOCKPIT_TEST_GAME"), "optional local game core and IWAD")
+    def test_game_controller(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.simulator(Path(tmp), proxy=True, game=True):
+                game = "/api/game"
+                profile = self.change(id="clockwork", brightness=169, paused=True, slideshow=5,
+                                      rotation=90, auto_effect=7, speed=1.5)
+                baseline = self.settings.read_bytes()
+                self.assertTrue(profile["game"]["title"])
+                self.request(game, {"op": "start"}, 403, **{KEY: "no"})
+                owner = self.request(game, {"op": "start"})
+                self.assertEqual(owner["rate"], 16000)
+                self.assertNotIn(owner["id"], json.dumps(self.state()))
+                self.request(game, {"op": "start"}, 409)
+                self.request(game, {"op": "stop", "id": "no"}, 409)
+                data = dict(op="sync", id=owner["id"], seq=1, held=0, pressed=0,
+                            paused=False, quality=1, sound=True, after=0)
+                for bad in (dict(quality=3), dict(after=-1), dict(seq=False), dict(pressed=65536),
+                            dict(held=-1), dict(sound="1"), dict(paused=1), dict(other=0)):
+                    self.request(game, {**data, **bad}, 400)
+                self.request(game, {**data, "id": "no"}, 409)
+                deadline = time.monotonic() + 6
+                unique, sound, cursor = set(), False, 0
+                while time.monotonic() < deadline:
+                    # Fire after the weapon has been raised, then turn.
+                    data.update(held=0 if cursor < 12 else 1 << (9 if cursor < 56 else 7),
+                                after=cursor, seq=data["seq"]+1)
+                    payload = self.request(game, data)
+                    magic, reset, cursor, samples, count, w, h = struct.unpack_from("<HHIHHHH", payload)
+                    self.assertEqual((magic, w, h), (0x5043, 160, 100))
+                    self.assertEqual(len(payload), 16+4*samples+count*(512+w*h))
+                    self.assertLessEqual(count, 4)
+                    sound |= any(payload[16:16+samples*4])
+                    if cursor:
+                        unique.add(zlib.crc32(self.frame()))
+                    if cursor > 74 and sound and len(unique) >= 6:
+                        break
+                    time.sleep(.075)
+                self.assertGreater(cursor, 74)
+                self.assertTrue(sound)
+                self.assertGreaterEqual(len(unique), 6)
+                data.update(seq=data["seq"]+1, held=0, quality=2, sound=False, after=0)
+                payload = self.request(game, data)
+                self.assertEqual(struct.unpack_from("<HHHH", payload, 8), (0, 1, 320, 200))
+                self.assertEqual(len(payload), 16+512+320*200)
+                data.update(seq=data["seq"]+1, paused=True, quality=0)
+                self.assertEqual(len(self.request(game, data)), 16)
+                self.request(game, {**data, "op": "input", "seq": 1, "paused": False}, 204)
+                time.sleep(.2)
+                self.assertTrue(self.state()["game"]["paused"])
+                stopped = self.frame()
+                time.sleep(.2)
+                self.assertEqual(stopped, self.frame())
+                self.request(game, {"op": "stop", "id": owner["id"]}, 204)
+                time.sleep(.18)
+                self.assertFalse(self.state()["game"]["active"])
+                self.assertEqual(baseline, self.settings.read_bytes())
+                second = self.request(game, {"op": "start"})
+                self.assertNotEqual(second["id"], owner["id"])
+                self.request(game, data, 409)
+                self.change(id="solar")
+                self.assertFalse(self.state()["game"]["active"])
+                time.sleep(.2)
+                self.request(game, {"op": "start"})
+                time.sleep(10.3)
+                current = self.state()
+                self.assertFalse(current["game"]["active"])
+                self.assertEqual(current["id"], "solar")
 
     def test_api(self):
         with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:

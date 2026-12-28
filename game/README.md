@@ -1,0 +1,54 @@
+# Play from your phone
+
+**Control → Play DOOM II** opens a touch controller. The game runs on your Pi, the LED matrix shows the game and your phone plays stereo sound effects. Turn the phone sideways for more thumb space. Tap **×** to return to the clock.
+
+Use your own licensed `doom2.wad` or the free [Freedoom: Phase 2](https://freedoom.github.io/) data file `freedoom2.wad`. Neither game is included in this repository. No music is played. A private game session never enters the slideshow.
+
+| Action | Touch | Keyboard |
+| --- | --- | --- |
+| Move and turn | Drag the stick, including diagonals | W / S and left / right arrows |
+| Strafe | L / R | A / D |
+| Fire | Hold Fire | Space |
+| Use, open a door, confirm | Use / OK | E or Enter |
+| Change weapon | Weapon | Q / R |
+| Run | Toggle Run | Hold Shift |
+| Map, game menu | Map, Menu | M, Esc |
+| Pause the player | Pause | P |
+
+**Smooth** shows recent 160×100 frames on the phone. **Detail** sends the latest 320×200 picture for small text. **LED only** keeps the controls and sound active while using less bandwidth. The rate in the header is the game rate on the Pi. The time in milliseconds measures a round trip for controls, pictures and sound.
+
+## Optional setup
+
+The clock and simulator work without a player. Build the player on Linux with the [clock dependencies](../docs/setup.md#run-the-simulator), Git, Python 3, GCC, tar and binutils. Run from the project root as the account that runs Clockpit+. Use one build job on a Zero 2 W.
+
+```sh
+mkdir -p build
+git clone --filter=blob:none --no-checkout https://github.com/libretro/libretro-prboom.git build/prboom
+python3 game/build-core.py build/prboom
+make game
+private="$HOME/.local/share/clockpitplus/game"
+install -d -m 700 "$private"
+install -m 600 build/game-core/clockpit-prboom.so build/game-core/COPYING "$private/"
+```
+
+Copy **one** local data file to that private directory with mode 600. Keep the original lowercase filename. If both files are present, DOOM II takes priority. Never place data files or saves under `web/` or in Git. For a service installed with the [deployment guide](../deploy/README.md), restart `clockpitplus` and refresh the phone page. The button appears when the helper, core and IWAD are present. Turn on the display and finish any Studio clip before playing.
+
+The player starts at map 1, skill 2. Use **Menu** to access the engine's settings and save options. The systemd service stores player settings in `/var/lib/clockpitplus/game`. A standalone simulator writes to `$private/saves` unless `STATE_DIRECTORY` is set. Keep the private data directory separate from the writable save directory on a read-only home partition.
+
+## Verification
+
+```sh
+python3 game/test-runner.py "$private"
+CLOCKPIT_TEST_GAME="$private" python3 tests/api.py
+CLOCKPIT_GAME_DIR="$private" ./build/clockpitplus --simulate
+```
+
+Run `node tests/game.cjs` in another terminal with Playwright and Chromium installed. The tests exercise multitouch, video, audio buffer delivery, pause, recovery and return to the previous scene. They save no pictures or audio. A normal simulator ignores the local game directory until you supply `CLOCKPIT_GAME_DIR`.
+
+## How it works
+
+The optional frontend uses the [PrBoom libretro core](https://github.com/libretro/libretro-prboom/tree/d8d620e2fbf52b7d728ac06274dc1adb41ddbd84). The build script extracts the pinned source to a temporary directory, supplies `-nomusic -skill 2 -warp 1` and exports a check for the music flag. Only the local build uses the resulting shared library and the upstream libretro header. The [core's license](https://github.com/libretro/libretro-prboom/blob/d8d620e2fbf52b7d728ac06274dc1adb41ddbd84/COPYING) applies separately. This project distributes no engine binaries.
+
+The helper runs as a separate user process without access to the clock's HTTP socket or proxy environment. The authenticated endpoint `POST /api/game` accepts a single session owner and a fixed set of commands. It accepts no filenames, downloads or executable arguments. The helper releases keys after 350 ms of silence and freezes after 800 ms. After 10 seconds without controller updates the clock resumes. Choosing a scene, starting a Studio clip or turning off the panel also ends play.
+
+The display uses the normal rotation, brightness and HUB75 channel limit. The preview and stereo PCM travel together over the existing authenticated connection. No microphone, extra listening port or public file server is required.

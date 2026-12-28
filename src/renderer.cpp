@@ -237,6 +237,7 @@ void make_thumbs(App& a) {
 }
 void App::plan(){next_slide=Time::now()+seconds(settings.slideshow);}
 void App::choose(const std::string& id){
+    player.stop();
     settings.id=id;settings.paused=false;settings.power=true;
     clip.reset();++generation;trigger=0;effectRemaining=0;
     autoRemaining=settings.interval()*1000;plan();
@@ -253,6 +254,31 @@ void App::step(int direction,bool automatic){
 }
 Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     std::unique_lock<std::mutex> g(app.guard);
+    app.player.tick(now);
+    if(app.player.active()){
+        // Freeze the scene, slideshow and timed effects behind the player.
+        // Keep the last clock picture while the helper opens its local data.
+        last=now;
+        if(!was_game)app.recent.clear();
+        was_game=true;
+        if(auto packet=app.player.latest()){
+            Frame game;
+            game.data=packet->led;
+            app.preview=rotate(game,app.settings.rotation);
+            app.recent.push(app.preview,now);
+        }
+        Frame out=app.preview;
+        const int brightness=app.settings.brightness;
+        g.unlock();
+        outputBrightness=app.hardware_pwm?brightness:255;
+        if(!app.hardware_pwm && brightness<255)
+            for(auto& c:out.data)c=std::uint8_t((c*brightness+127)/255);
+        return out;
+    }
+    if(was_game){
+        was_game=false;last=now;
+        app.recent.clear();app.plan();
+    }
     if(app.clip && app.clip->remaining(now)==0){app.clip.reset();app.plan();}
     const bool slideDue=!app.clip && app.settings.slideshow && app.settings.power &&
                         !app.settings.paused && now>=app.next_slide;
@@ -343,7 +369,7 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     app.preview=out;
     // A request can change the scene while this frame is being drawn.
     // Do not refill a cleared history with the previous view.
-    if(generation==app.generation && trigger==app.trigger && clip==app.clip &&
+    if(!app.player.active() && generation==app.generation && trigger==app.trigger && clip==app.clip &&
        cfg.power==app.settings.power && cfg.paused==app.settings.paused &&
        cfg.rotation==app.settings.rotation && cfg.overlay==app.settings.overlay){
         if(cut)app.recent.clear();

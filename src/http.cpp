@@ -64,6 +64,8 @@ struct PlaybackChange {
     bool select,stop_clip,pulse,reschedule;
 
     void publish(App& a) {
+        if(!settings.power || !settings.brightness || pulse || settings.paused!=a.settings.paused)
+            a.player.stop();
         const bool retime=select || pulse || a.settings.interval()!=settings.interval();
         if(select || pulse || stop_clip || settings.rotation!=a.settings.rotation ||
            settings.power!=a.settings.power || settings.overlay!=a.settings.overlay ||
@@ -191,6 +193,9 @@ J state(App&a,bool proxy) {
     const int left=a.clip?a.clip->remaining(Time::now()):0;
     const int fps=left?a.clip->fps:0;
     const int frames=left?int(a.clip->frames.size()):0;
+    const auto gameTitle=a.player.title();
+    const bool playing=a.player.active(),gamePaused=playing && a.player.paused();
+    const auto gameRate=a.player.rate();
     g.unlock();
     char now[16]={};
     auto t=std::time(nullptr);std::tm local{};
@@ -198,6 +203,7 @@ J state(App&a,bool proxy) {
     J out=configuration(cfg);
     out["brightness_max"]=maxBrightness;
     out["preview_hz"]=PreviewBuffer::hz;
+    out["game"]={{"title",gameTitle},{"active",playing},{"paused",gamePaused},{"fps",gameRate}};
     out["classic_url"]=proxy?"/":"";
     out["proxy"]=proxy;
     out["studio_remaining"]=left;
@@ -247,6 +253,22 @@ bool apply_settings(App& a,const J& j,const std::string& file){
         return true;
     }
 }
+void binary(Res& r,std::string bytes,bool deflate){
+    // nginx strips Accept-Encoding before forwarding. The panel opts
+    // into HTTP deflate explicitly. Clients can also request uncompressed bytes.
+    if(!bytes.empty() && deflate){
+        uLongf length=compressBound(bytes.size());
+        std::string compressed(length,'\0');
+        if(compress2(reinterpret_cast<Bytef*>(compressed.data()),&length,
+                     reinterpret_cast<const Bytef*>(bytes.data()),bytes.size(),
+                     Z_BEST_SPEED)==Z_OK && length<bytes.size()){
+            compressed.resize(length);
+            bytes.swap(compressed);
+            r.set_header("Content-Encoding","deflate");
+        }
+    }
+    r.set_content(bytes,"application/octet-stream");
+}
 void json(Res& r,const J& j) {
     r.set_content(j.dump(-1,' ',false,J::error_handler_t::replace),"application/json; charset=utf-8");
 }
@@ -267,7 +289,10 @@ void serve(App& a,int port,const std::string& state_file) {
     if((!a.simulate || token_path || origin_env) && !proxy)
         throw std::runtime_error("Configure CLOCKPIT_TOKEN_FILE and CLOCKPIT_ORIGIN");
     httplib::Server server;
-    server.new_task_queue=[](){return new httplib::ThreadPool(3);};
+    // A mobile browser can open six connections before its first poll.
+    // Keep an idle connection from queuing the other half of the UI.
+    server.new_task_queue=[](){return new httplib::ThreadPool(7);};
+    server.set_keep_alive_timeout(2);
     server.set_payload_max_length(112*1024);
     server.set_read_timeout(6,0);server.set_write_timeout(6,0);
     server.set_default_headers({{"Cache-Control","no-store"},{"X-Content-Type-Options","nosniff"},
@@ -299,8 +324,8 @@ void serve(App& a,int port,const std::string& state_file) {
         if(q.method!="GET" && q.method!="POST"){r.status=405;return Result::Handled;}
         return Result::Unhandled;
     });
-    for(const std::string file:{"index.html","app.css","app.js","studio.js","youtube.js","media.js","clock.js"}) {
-        const std::string mime=file=="index.html"?"text/html":file=="app.css"?"text/css":"application/javascript";
+    for(const std::string file:{"index.html","app.css","app.js","studio.js","youtube.js","media.js","clock.js","game.js","game.css"}) {
+        const std::string mime=file=="index.html"?"text/html":file.find(".css")!=std::string::npos?"text/css":"application/javascript";
         const auto body=read_file("web/"+file);
         server.Get(file=="index.html"?"/":"/"+file,[body,mime](const Req&,Res& r){
             r.set_content(body,mime+"; charset=utf-8");
@@ -328,20 +353,7 @@ void serve(App& a,int port,const std::string& state_file) {
         std::string bytes;
         bytes.reserve(batch.frames.size()*64*64*3);
         for(const auto& frame:batch.frames)bytes+=rgb_bytes(frame);
-        // nginx strips Accept-Encoding before forwarding. The panel opts
-        // into HTTP deflate explicitly. Clients can always request raw RGB.
-        if(!bytes.empty() && q.get_param_value("deflate")=="1"){
-            uLongf length=compressBound(bytes.size());
-            std::string compressed(length,'\0');
-            if(compress2(reinterpret_cast<Bytef*>(compressed.data()),&length,
-                         reinterpret_cast<const Bytef*>(bytes.data()),bytes.size(),
-                         Z_BEST_SPEED)==Z_OK && length<bytes.size()){
-                compressed.resize(length);
-                bytes.swap(compressed);
-                r.set_header("Content-Encoding","deflate");
-            }
-        }
-        r.set_content(bytes,"application/octet-stream");
+        binary(r,std::move(bytes),q.get_param_value("deflate")=="1");
     });
     // A draft is rendered on a copy of the clean animation. Editing the
     // clock never advances the scene, alters the live output or writes to SD.
@@ -372,9 +384,57 @@ void serve(App& a,int port,const std::string& state_file) {
     });
     std::mutex writes;
     MediaUpload upload;
+    server.Post("/api/game",[&](const Req& q,Res& r){
+        try{
+            check(q.body.size()<=512);
+            const auto body=parse(q.body);
+            const auto op=body.at("op").get<std::string>();
+            if(op=="start"){
+                keys(body,{"op"});
+                std::lock_guard<std::mutex> serialize(writes);
+                std::lock_guard<std::mutex> lock(a.guard);
+                if(!a.player.available()){r.status=404;json(r,{{"error","unavailable"}});return;}
+                if(a.player.active()){r.status=409;json(r,{{"error","busy"}});return;}
+                if(!a.settings.power || !a.settings.brightness || a.clip){
+                    r.status=409;json(r,{{"error","display"}});return;
+                }
+                const auto id=a.player.start();
+                if(id.empty()){r.status=503;json(r,{{"error","starting"}});return;}
+                upload.clear();a.recent.clear();
+                json(r,{{"id",id},{"title",a.player.title()},{"rate",game::sampleRate}});
+                return;
+            }
+            const auto id=body.at("id").get<std::string>();
+            if(op=="stop"){
+                keys(body,{"op","id"});
+                std::lock_guard<std::mutex> lock(a.guard);
+                if(!a.player.owns(id)){r.status=409;return;}
+                a.player.stop();a.recent.clear();a.plan();r.status=204;return;
+            }
+            check(op=="sync" || op=="input");
+            keys(body,{"op","id","seq","held","pressed","paused","after","quality","sound"});
+            const auto sequence=integer(body.at("seq"),1,2147483647);
+            const auto held=integer(body.at("held"),0,65535);
+            const auto pressed=integer(body.at("pressed"),0,65535);
+            const auto paused=body.at("paused").get<bool>();
+            const auto after=op=="sync"?integer(body.at("after"),0,2147483647):0;
+            const auto quality=op=="sync"?integer(body.at("quality"),0,2):0;
+            const bool sound=op=="sync" && body.at("sound").get<bool>();
+            std::unique_lock<std::mutex> lock(a.guard);
+            if(!a.player.owns(id)){r.status=409;return;}
+            a.player.control(sequence,held,pressed,paused);
+            if(op=="input"){r.status=204;return;}
+            const auto batch=a.player.since(after);
+            const int fps=int(a.player.rate()+.5);
+            lock.unlock();
+            r.set_header("X-Game-Fps",std::to_string(fps));
+            binary(r,batch.encode(quality,sound),q.get_param_value("deflate")=="1");
+        }catch(const std::exception&){r.status=400;json(r,{{"error","Invalid game request"}});}
+    });
     auto play=[&](std::shared_ptr<Clip> clip){
         upload.clear();
         std::lock_guard<std::mutex> g(a.guard);
+        a.player.stop();
         clip->start=Time::now();a.clip=std::move(clip);a.settings.power=true;
         a.recent.clear();
     };

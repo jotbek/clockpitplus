@@ -31,6 +31,8 @@ A 64×64 LED clock for the Raspberry Pi Zero 2 W. Pick one of 30 interactive sce
   <img src="docs/studio.png" width="30%" alt="Cropping a video in Pixel Studio">
 </p>
 
+[Play DOOM II or free Freedoom with your phone](game/README.md)
+
 ## [Build your own](docs/setup.md#wire-the-matrix)
 
 <p>

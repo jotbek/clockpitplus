@@ -5,10 +5,16 @@ CXXFLAGS += -ffp-contract=off -std=c++17 -Wall -Wextra -Wpedantic -pthread -MMD 
 LDLIBS += $(shell pkg-config --libs cpp-httplib) -lcrypto -lz -pthread
 scenes = effects.o motion.o showcase.o reef.o eclipse.o skyline.o christmas.o \
          koi.o planet.o aquarium.o butterfly.o lighthouse.o reactions.o faces.o solar.o
-objects = $(addprefix build/,$(scenes) metrics.o clock_face.o renderer.o panel.o http.o main.o tests.o)
+objects = $(addprefix build/,$(scenes) metrics.o clock_face.o game.o renderer.o panel.o http.o main.o tests.o)
 
-.PHONY: all test simulate pwm monitor
+.PHONY: all test simulate pwm monitor game
 all: build/clockpitplus
+game: build/clockpitplus-game
+LIBRETRO_INCLUDE ?= build/game-core
+build/clockpitplus-game: game/runner.cpp src/game_wire.hpp $(LIBRETRO_INCLUDE)/libretro.h
+	@mkdir -p build
+	$(CXX) $(CXXFLAGS) -Isrc -I$(LIBRETRO_INCLUDE) $< -ldl -pthread -o $@.new
+	mv -f $@.new $@
 pwm: build/clockpitplus-pwm
 monitor: build/oe-monitor
 build/oe-monitor: tools/oe-monitor.cpp src/hub75_gpio.hpp

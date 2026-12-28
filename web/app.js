@@ -182,7 +182,7 @@ const nameOf=item=>item?.[language]||item?.id||'—';
 const pct=value=>Math.round(value*100/255)+'%';
 const brightnessMax=()=>state?.brightness_max===510?510:255;
 const showActive=()=>state?.studio_remaining>0;
-const playingName=()=>!showActive()?nameOf(current()):!state.studio_fps?'Pixel Studio':
+const playingName=()=>state?.game?.active?state.game.title:!showActive()?nameOf(current()):!state.studio_fps?'Pixel Studio':
   state.studio_frames===1?tr('Zdjęcie','Photo'):tr('Film','Video loop');
 const switchAvailable=()=>state?.classic_url==='/';
 
@@ -287,7 +287,7 @@ async function request(path,data,binary=false,signal=null) {
 }
 function scheduleState(delay=1500) {
   clearTimeout(pollTimer);
-  if(!document.hidden)pollTimer=setTimeout(poll,delay);
+  if(!document.hidden&&!$('gamePad').open)pollTimer=setTimeout(poll,delay);
 }
 async function poll() {
   if(waiting||document.hidden)return;
@@ -355,7 +355,7 @@ function tick() {
 }
 function syncEffect(){
   const module=current(),effect=module?.effect,node=$('effect'),bar=$('effectTime');
-  node.hidden=!module?.action||showActive();
+  node.hidden=!module?.action||showActive()||!!state?.game?.active;
   node.disabled=!online||state.paused||!state.power||!state.brightness;
   for(const a of bar.getAnimations?.()||[])a.cancel();
   if(node.hidden)return;
@@ -373,6 +373,13 @@ function syncEffect(){
 }
 function sync() {
   for(const node of all('[data-device]'))node.disabled=!online;
+  $('gameLaunch').hidden=!state?.game?.title;
+  if(state?.game?.title){
+    const active=state.game.active;
+    $('gameLaunch').disabled=!online||active;
+    put('gameLaunchText',active?state.game.title:tr('Zagraj w ','Play ')+state.game.title);
+    put('gameLaunchNote',active?tr('Gra w toku','In use'):tr('Pad i dźwięk','Pad & audio'));
+  }
   mediaStudio.sync();
   $('connection').classList.toggle('online',online);
   put('connected',online?'Online':connecting?tr('Łączenie…','Connecting…'):'Offline');
@@ -689,11 +696,11 @@ function enqueue(batch){
 function nextFrame(delay) {
   if(delay===0)cancelFrames();
   clearTimeout(frameTimer);
-  if(!document.hidden&&page==='home'&&preview!=='off'&&online)frameTimer=setTimeout(fetchFrame,delay);
+  if(!document.hidden&&!$('gamePad').open&&page==='home'&&preview!=='off'&&online)frameTimer=setTimeout(fetchFrame,delay);
 }
 async function fetchFrame() {
   const mini=!visible&&!$('mini').hidden;
-  if(feedRequest||document.hidden||page!=='home'||preview==='off'||!online||(!visible&&!mini))return;
+  if(feedRequest||document.hidden||$('gamePad').open||page!=='home'||preview==='off'||!online||(!visible&&!mini))return;
   const controller=feedRequest=new AbortController();
   const start=performance.now();
   const still=!state.power||!state.brightness||(state.paused&&!showActive());
@@ -993,7 +1000,7 @@ function search() {
 }
 $('search').onclick=search;
 document.addEventListener('keydown',e=>{
-  if($('modal').open||e.target.matches('input,select,textarea'))return;
+  if($('modal').open||$('gamePad').open||e.target.matches('input,select,textarea'))return;
   if(e.key==='Escape')expand(false);
   if(e.key==='/'||(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k') {
     e.preventDefault();search();

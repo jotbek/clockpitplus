@@ -8,11 +8,13 @@
   <title>Clockpit+</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff7848'/%3E%3Cpath d='M16 7v9l6 4' stroke='%23100e0d' stroke-width='4' fill='none'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="game.css">
   <script defer src="app.js"></script>
   <script defer src="studio.js"></script>
   <script defer src="youtube.js"></script>
   <script defer src="media.js"></script>
   <script defer src="clock.js"></script>
+  <script defer src="game.js"></script>
 </head>
 <body>
 <div id="devices" hidden>
@@ -90,6 +92,10 @@
         <button class="iconBtn" id="next" data-icon="next" data-label="Następna|Next" data-device></button>
         <button class="iconBtn" id="star" data-icon="star" data-label="Ulubione|Favorite"></button>
       </div>
+      <button id="gameLaunch" data-device aria-haspopup="dialog" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h10c3 0 4 5 5 12q-1 5-6-1H8q-5 6-6 1C3 10 4 5 7 5ZM8 9v5m-2.5-2.5h5m5-.5v.1m3-2v.1"/></svg>
+        <b id="gameLaunchText"></b><span id="gameLaunchNote"></span><i data-icon="arrow"></i>
+      </button>
       <div class="controls">
         <div class="slider">
           <label for="brightness"><i data-icon="sun"></i><span data-pl="Jasność">Brightness</span></label>
@@ -457,6 +463,50 @@
     </div>
   </section>
 </main>
+<dialog id="gamePad" aria-labelledby="gameTitle">
+  <div class="gameLayout">
+    <div class="gameTop">
+      <div class="gameHeading"><strong id="gameTitle"></strong><small id="gameStatus" role="status"></small></div>
+      <button id="gameSound" aria-pressed="false"></button>
+      <button id="gamePause" data-icon="pause" data-label="Pauza|Pause"></button>
+      <button id="gameExit" data-icon="close" data-label="Wróć do zegara|Back to clock"></button>
+    </div>
+    <div class="gameScreen">
+      <canvas id="gameView" width="160" height="100" data-label="Obraz gry|Game picture"></canvas>
+      <div id="gameMessage" role="status"></div>
+    </div>
+    <div class="gameLeft">
+      <div id="gameStick" role="group" data-label="Ruch i obrót|Move and turn">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <path d="M44 16l6-6 6 6M44 84l6 6 6-6M16 44l-6 6 6 6M84 44l6 6-6 6"/>
+          <circle cx="50" cy="50" r="32"/>
+        </svg>
+        <span id="gameThumb"></span>
+      </div>
+      <div class="gameStrafe">
+        <button data-pad="10" data-label="Krok w lewo|Strafe left"><i data-icon="previous"></i><span>L</span></button>
+        <button data-pad="11" data-label="Krok w prawo|Strafe right"><span>R</span><i data-icon="next"></i></button>
+      </div>
+    </div>
+    <div class="gameRight">
+      <div class="gameActions">
+        <button data-pad="13" data-label="Następna broń|Next weapon" id="gameWeapon"><i data-icon="rotate"></i><span data-pl="Broń">Weapon</span></button>
+        <button data-pad="8" id="gameUse"><span data-pl="Użyj">Use</span><small>OK</small></button>
+        <button data-pad="9" id="gameFire"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg><span data-pl="Ogień">Fire</span></button>
+      </div>
+      <div class="gameAux">
+        <button id="gameRun" aria-pressed="false" data-pl="Bieg">Run</button>
+        <button data-pad="2" data-pl="Mapa">Map</button>
+      </div>
+    </div>
+    <div class="gameBottom">
+      <button data-pad="3" data-label="Menu gry|Game menu">Menu</button>
+      <button id="gameQuality"></button>
+      <span id="gameKeys" data-pl="WASD · ← → obrót · Spacja strzał · E użyj · P pauza">WASD · ← → turn · Space fire · E use · P pause</span>
+      <button id="gameFull" data-icon="expand" data-label="Pełny ekran|Full screen"></button>
+    </div>
+  </div>
+</dialog>
 <dialog id="modal" aria-labelledby="modalHeading">
   <div class="row">
     <h2 id="modalHeading"></h2>

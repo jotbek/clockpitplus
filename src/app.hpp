@@ -2,6 +2,7 @@
 #include "graphics.hpp"
 #include "clock_face.hpp"
 #include "preview.hpp"
+#include "game.hpp"
 #include "solar.hpp"
 #include "metrics.hpp"
 #include <atomic>
@@ -92,6 +93,7 @@ struct App {
     Stats stats;
     Frame preview;
     PreviewBuffer recent;
+    game::Player player;
     Frame clockBackground;
     std::tm clockTime{};
     int clockMillis=0;
@@ -122,7 +124,7 @@ struct Renderer {
     double untilEffect=0;
     bool counting=false;
     Time::time_point last{};
-    bool was_studio=false;
+    bool was_studio=false,was_game=false;
     explicit Renderer(App& a):app(a){}
     Frame render(Time::time_point now,int pwmCeiling=0);
 };

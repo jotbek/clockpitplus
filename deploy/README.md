@@ -92,6 +92,10 @@ For each chunk use `Content-Type: application/octet-stream`. Prefix the row-majo
 
 One pending clip and one active clip can coexist. Each uses at most 3.52 MiB for pixels. A new upload replaces the pending one. The server discards stalled transfers after 60 seconds. A completed transfer starts only after `finish` and preserves the previous scene. Starting another Studio design, selecting a scene or sending a power or action command invalidates pending transfers.
 
+### Optional game controller
+
+The [phone controller](../game/README.md) uses the same authenticated location. It needs no new public routes or proxy exceptions. Install its optional frontend and private data as the service user.
+
 ### Live preview
 
 The renderer keeps eight recent RGB frames in RAM and publishes at most one per 40 ms interval. Each response contains zero to eight complete frames in chronological order, with the same layout as `api/frame`. Use the sequence header as an opaque decimal cursor. Each viewer keeps its own cursor. A new viewer, a scene change or a missed window starts at the latest frame. On `X-Preview-Reset: 1`, discard queued frames.

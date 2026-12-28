@@ -3,6 +3,18 @@
 /.env
 /.state/
 *.secret
+# Keep user game data, local saves and captures out of Git.
+*.[wW][aA][dD]
+*.[pP][kK]3
+*.dsg
+*.lmp
+*.srm
+*.state
+*.state[0-9]*
+clockpit-prboom.so
+prboom.cfg
+*.ds?
+*.save
 __pycache__/
 .DS_Store
 *.d
