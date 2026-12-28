@@ -16,14 +16,15 @@ async function test(){
     const before=await state();
     assert.equal(before.stats.driver,'Simulator');
     assert(before.game.title && !before.game.active);
-    const errors=[],seen=[];
+    const errors=[],seen=[],feeds=[];
     let preview=0,measure=false;
     p.on('pageerror',err=>errors.push(err.message));
     p.on('request',req=>{
       if(measure&&/\/api\/(frame|preview|state)\b/.test(req.url()))preview++;
       if(req.url().includes('/api/game')){
-        const {op,held,pressed,seq}=req.postDataJSON();
-        if(seq)seen.push({op,held,pressed,seq});
+        const {op,held,pressed,seq,contrast,paused}=req.postDataJSON();
+        if(op==='stream')feeds.push(Date.now());
+        if(seq)seen.push({op,held,pressed,seq,contrast,paused});
       }
     });
     p.on('response',r=>{if(r.url().includes('api/game')&&!r.ok())errors.push('HTTP '+r.status())});
@@ -63,6 +64,16 @@ async function test(){
     console.log('Load',Date.now()-begin,'ms');
     await launch.tap();
     await p.waitForFunction(()=>document.querySelector('#gameStatus').classList.contains('ready')&&report.images>=8);
+    await p.locator('#gameHUD').waitFor({state:'visible'});
+    assert.equal(await p.locator('#gameHealth').textContent(),'100');
+    assert.equal(await p.locator('#gameArmor').textContent(),'0');
+    const initialAmmo=Number(await p.locator('#gameAmmo').textContent());
+    assert(initialAmmo>0);
+    await p.evaluate(()=>{
+      const ammo=document.querySelector('#gameAmmo');
+      report.ammo=[ammo.textContent];
+      new MutationObserver(()=>report.ammo.push(ammo.textContent)).observe(ammo,{childList:true});
+    });
     assert.equal(await p.locator('#gameSound').getAttribute('aria-pressed'),'true');
     const running=await state();
     assert(running.game.active);
@@ -73,6 +84,7 @@ async function test(){
     const left={id:1,x:stick.x+stick.width*.5,y:stick.y+stick.height*.2};
     const right={id:2,x:fire.x+fire.width*.5,y:fire.y+fire.height*.5};
     measure=true;
+    const beforeTouch=seen.length;
     await touch('touchStart',left);
     await touch('touchStart',left,right);
     await p.waitForTimeout(1200);
@@ -83,16 +95,26 @@ async function test(){
     assert(seen.some(q=>(q.held&528)===528),'simultaneous forward and fire');
     assert(seen.some(q=>(q.held&656)===656),'turn while moving and firing');
     assert(!seen.at(-1).held,'all fingers released');
+    assert.equal(feeds.length,1,'one continuous downstream response');
+    assert(seen.slice(beforeTouch).every(q=>q.op==='input'),'commands never wait for the media stream');
+    // Walking over a pickup or changing weapons can restore the initial count.
+    const ammo=await p.evaluate(()=>report.ammo);
+    assert(ammo.some(n=>Number(n)!==initialAmmo),'live ammunition '+JSON.stringify(ammo));
     assert.equal(preview,0,'regular preview suspended');
     const audio=await p.evaluate(()=>report);
     console.log('Sound and picture',audio);
     assert(audio.samples>16000&&audio.active>0&&audio.peak>.01&&audio.peak<=1);
     assert(audio.images>=20&&audio.lead<.35);
-    for(const level of ['Bright','Original','Contrast']){
-      await p.locator('#gameTone').tap();
-      assert.equal(await p.locator('#gameTone').textContent(),'LED · '+level);
-      await p.waitForTimeout(140);
-    }
+    const slider=p.locator('#gameTone');
+    const setContrast=async level=>{
+      await slider.fill(String(level));
+      await p.waitForTimeout(150);
+      assert.equal(await p.locator('#gameToneValue').textContent(),String(level));
+      assert.equal(seen.at(-1).contrast,level);
+      assert.equal(await p.evaluate(()=>localStorage.getItem('cp+.gameContrast')),String(level));
+    };
+    for(const level of [0,27,64,100,38])await setContrast(level);
+    assert.equal((await state()).brightness,before.brightness);
     await p.locator('#gameSound').tap();
     const muted=await p.evaluate(()=>report.samples);
     await p.waitForTimeout(300);
@@ -102,16 +124,23 @@ async function test(){
     await p.waitForTimeout(330);
     assert((await state()).game.paused);
     const frozen=await p.evaluate(()=>report.images);
+    const led=async()=>await (await p.request.get(host+'/api/frame')).body();
+    const atRest=await led();
+    await setContrast(100);
+    assert(seen.at(-1).paused);
+    assert(!(await led()).equals(atRest),'contrast can be evaluated on a stopped scene');
+    await setContrast(38);
+    assert((await led()).equals(atRest),'reversible without advancing the game');
     await p.waitForTimeout(250);
     assert.equal(await p.evaluate(()=>report.images),frozen);
     await p.locator('#gamePause').tap();
     await p.waitForFunction(n=>report.images>n,frozen);
-    for(const [w,h] of [[320,568],[667,320],[390,844],[844,390],[1152,720]]){
+    for(const [w,h] of [[320,568],[568,320],[667,320],[390,844],[844,390],[1152,720]]){
       await p.setViewportSize({width:w,height:h});
       const fits=await p.evaluate(()=>{
         const pad=document.getElementById('gamePad');
         return pad.scrollHeight<=pad.clientHeight+1&&pad.scrollWidth<=pad.clientWidth+1&&
-          [...pad.querySelectorAll('button:not([hidden]),#gameStick,#gameView')].every(node=>{
+          [...pad.querySelectorAll('button:not([hidden]),#gameStick,#gameView,#gameTone,#gameHealth,#gameArmor,#gameAmmo')].every(node=>{
             const r=node.getBoundingClientRect();
             const top=document.elementFromPoint(r.left+r.width*.5,r.top+r.height*.5);
             return node.contains(top)&&r.top>=0&&r.bottom<=innerHeight+1&&r.right<=innerWidth+1&&r.left>=0;
@@ -128,9 +157,11 @@ async function test(){
       const last=await check(),seconds=(last[0]-first[0])/1000;
       const req=last[4].filter(r=>r[0]>=first[0]);
       const latencies=req.map(r=>r[1]).sort((a,b)=>a-b);
-      console.log(name,((last[1]-first[1])/seconds).toFixed(1),'phone fps,',
-        Math.round(latencies[Math.floor(req.length*.5)]),'ms median HTTP,',
-        Math.round(req.reduce((sum,r)=>sum+r[2],0)/seconds/1024),'KiB/s,',
+      const rate=(last[1]-first[1])/seconds;
+      if(name==='Smooth')assert(rate>23,'fresh frames in Smooth mode');
+      if(name==='LED only')assert.equal(rate,0);
+      console.log(name,rate.toFixed(1),'phone fps,',
+        Math.round(latencies[Math.floor(req.length*.5)]),'ms median input request,',
         (last[2]-first[2])/16000,'s audio,',last[3]-first[3],'gaps');
     };
     await profile('Smooth');

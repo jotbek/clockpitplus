@@ -13,10 +13,10 @@
   };
   let owner=null,stickId=null,latched=false,speaker=null,wakeLock=null;
   let quality=get('gamePicture',1),audible=get('gameAudio',true);
-  let tone=get('gameLedTone',0);
-  if(![0,1,2].includes(tone))tone=0;
+  let contrast=get('gameContrast',38);
+  if(!Number.isInteger(contrast)||contrast<0||contrast>100)contrast=38;
   if(![0,1,2].includes(quality))quality=1;
-  let image=null,anim=0,due=0,frames=[];
+  let image=null,anim=0,latest=null;
   const now=()=>performance.now();
 
   function soundUI(){
@@ -62,23 +62,19 @@
   }
   function clearImages(){
     cancelAnimationFrame(anim);
-    frames=[];due=anim=0;
+    latest=null;anim=0;
   }
-  function paintGame(t){
+  function paintGame(){
     anim=0;
-    if(!owner||owner.paused||!frames.length)return;
-    if(t>=due){
-      const f=frames.shift();
-      if(view.width!==f.w||view.height!==f.h||!image){
-        view.width=f.w;view.height=f.h;
-        image=ctx.createImageData(f.w,f.h);
-      }
-      const rgba=new Uint32Array(image.data.buffer);
-      for(let i=0;i<rgba.length;i++)rgba[i]=f.palette[f.pixels[i]];
-      ctx.putImageData(image,0,0);
-      due=Math.max(t,due+1000/owner.fps);
+    if(!owner||owner.paused||!latest)return;
+    const f=latest;latest=null;
+    if(view.width!==f.w||view.height!==f.h||!image){
+      view.width=f.w;view.height=f.h;
+      image=ctx.createImageData(f.w,f.h);
     }
-    if(frames.length)anim=requestAnimationFrame(paintGame);
+    const rgba=new Uint32Array(image.data.buffer);
+    for(let i=0;i<rgba.length;i++)rgba[i]=f.palette[f.pixels[i]];
+    ctx.putImageData(image,0,0);
   }
   function showMessage(s){
     $('gameMessage').hidden=!s;
@@ -95,8 +91,6 @@
         tr('Obraz na matrycy 64 × 64','Playing on the 64 × 64 display'):'');
     put('gameQuality',[tr('Tylko LED','LED only'),tr('Płynny','Smooth'),tr('Szczegóły','Detail')][quality]);
     label($('gameQuality'),tr('Zmień jakość podglądu','Change preview quality'));
-    put('gameTone','LED · '+[tr('Kontrast','Contrast'),tr('Jasny','Bright'),tr('Oryginał','Original')][tone]);
-    label($('gameTone'),tr('Zmień kontrast matrycy','Change LED contrast'));
     icon($('gamePause'),s.paused?'play':'pause');
     label($('gamePause'),s.paused?tr('Wznów','Resume'):tr('Pauza','Pause'));
     $('gamePause').disabled=!ready;
@@ -121,35 +115,122 @@
         palette[i]=0xff000000|((blue<<3|blue>>2)<<16)|((green<<2|green>>4)<<8)|(red<<3|red>>2);
       }
       offset+=512;
-      frames.push({w,h,palette,pixels:new Uint8Array(buffer,offset,w*h)});
+      latest={w,h,palette,pixels:new Uint8Array(buffer,offset,w*h)};
       offset+=w*h;
     }
-    if(frames.length>4)frames.splice(0,frames.length-3);
-    if(frames.length&&!anim)anim=requestAnimationFrame(paintGame);
+    if(latest&&!anim)anim=requestAnimationFrame(paintGame);
   }
   function post(body,signal,keepalive=false){
     return fetch('api/game?deflate=1',{method:'POST',credentials:'same-origin',cache:'no-store',
       headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,keepalive});
   }
   function payload(s,op){
-    const body={op,id:s.id,seq:++s.seq,held:s.held,pressed:s.pressed,paused:s.paused,tone};
+    const body={op,id:s.id,seq:++s.seq,held:s.held,pressed:s.pressed,paused:s.paused,contrast};
     s.pressed=0;
     return body;
   }
-  // An input edge need not wait for a large video response. Budget fewer
-  // than 22 requests/s including the normal polls on the authenticated relay.
+  function setHUD(health=-1,armor=-1,ammo=-1){
+    const show=health>=0&&armor>=0;
+    $('gameHUD').setAttribute('aria-hidden',String(!show));
+    if(!show)return;
+    put('gameHealth',health);put('gameArmor',armor);put('gameAmmo',ammo<0?'–':ammo);
+    $('gameHealth').parentElement.classList.toggle('low',health<=25);
+    $('gameAmmo').parentElement.classList.toggle('low',ammo===0);
+  }
+  function paintSlider(){
+    const node=$('gameTone');
+    node.value=contrast;
+    node.style.setProperty('--position',contrast+'%');
+    put('gameToneValue',contrast);
+  }
+  // Send an edge independently of the picture stream. A small token bucket
+  // coalesces rapid stick or slider moves within the 24 requests/s relay cap.
+  // Normal presses never have to wait for a video response or a heartbeat.
   function expedite(s,force=false){
     if(!s.id||owner!==s)return;
+    clearTimeout(s.heartbeat);
     const t=now();
-    if(!force&&(t-s.fast<125||t>=s.next-12))return;
-    s.fast=t;
-    const body=payload(s,'input');
-    post(body,s.abort.signal).then(r=>{
-      if(r.status===409&&owner===s)leave(s,tr('Gra zakończona','Game ended'));
-    }).catch(()=>{if(s.seq===body.seq)s.pressed|=body.pressed});
+    s.credits=Math.min(4,s.credits+(t-s.budgetAt)/(s.polling?120:50));
+    s.budgetAt=t;
+    const wait=Math.max(9-(t-s.fast),(1-s.credits)*(s.polling?120:50),s.inflight.size>=3?15:0);
+    if(!force&&wait>0){
+      s.heartbeat=setTimeout(()=>expedite(s),Math.ceil(wait));
+      return;
+    }
+    s.credits=Math.max(0,s.credits-1);s.fast=t;
+    const body=payload(s,'input'),controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),1450);
+    s.inflight.add(controller);
+    post(body,controller.signal).then(r=>{
+      if(owner!==s)return;
+      if(r.status===409)return leave(s,tr('Gra zakończona','Game ended'));
+      if(!r.ok)throw Error('Controller disconnected');
+      s.rtt=Math.round(now()-t);
+      if(!s.polling){s.errors=0;describe(s)}
+    }).catch(()=>{
+      if(owner!==s||s.seq!==body.seq)return;
+      s.pressed|=body.pressed;
+      if(!s.polling&&++s.errors>=5)leave(s,tr('Utracono połączenie z grą.','Lost game connection.'));
+    }).finally(()=>{clearTimeout(timeout);s.inflight.delete(controller)});
+    if(!s.polling&&!document.hidden)
+      s.heartbeat=setTimeout(()=>expedite(s),s.paused?220:115);
+  }
+  function cancelFeed(s){
+    clearTimeout(s.stale);
+    s.feed?.abort();s.feed=null;
+  }
+  async function beginFeed(s){
+    cancelFeed(s);
+    if(owner!==s||!s.id||s.paused||s.polling||document.hidden)return;
+    const mode=quality,sound=audible,feed=s.feed=new AbortController();
+    const watchdog=ms=>{
+      clearTimeout(s.stale);
+      s.stale=setTimeout(()=>feed.abort(),ms);
+    };
+    watchdog(1800);
+    try{
+      const response=await post({op:'stream',id:s.id,after:s.cursor,quality:mode,sound},feed.signal);
+      if(s.feed!==feed||owner!==s)return;
+      if(response.status===409)return leave(s,tr('Gra zakończona','Game ended'));
+      if(!response.ok||!response.body?.getReader)throw Error('Streaming unavailable');
+      const reader=response.body.getReader();
+      const packet=new Uint8Array(144*1024),head=new DataView(packet.buffer);
+      let used=0,need=16;
+      while(owner===s&&s.feed===feed){
+        const {done,value}=await reader.read();
+        if(s.feed!==feed||owner!==s)return;
+        if(done)throw Error('Stream ended');
+        let offset=0;
+        while(offset<value.length){
+          const n=Math.min(need-used,value.length-offset);
+          packet.set(value.subarray(offset,offset+n),used);
+          offset+=n;used+=n;
+          if(used<need)continue;
+          if(need===16){
+            need=16+head.getUint32(0,true);
+            if(need<32||need>packet.length||head.getUint16(14,true)!==1)throw Error('Invalid game envelope');
+            continue;
+          }
+          const fps=head.getUint16(4,true);
+          if(fps>=20&&fps<=72)s.fps=fps;
+          setHUD(head.getInt16(8,true),head.getInt16(10,true),head.getInt16(12,true));
+          unpack(s,packet.buffer.slice(16,need),mode);
+          if(!s.ready){s.ready=true;describe(s)}
+          watchdog(1100);
+          used=0;need=16;
+        }
+      }
+    }catch{
+      if(owner!==s||s.feed!==feed)return;
+      // Some HTTP intermediaries buffer long responses. Preserve play and
+      // independent key edges on these connections with bounded short polls.
+      cancelFeed(s);clearTimeout(s.heartbeat);
+      s.polling=true;clearImages();flushAudio();
+      pump(s);
+    }
   }
   async function pump(s){
-    if(owner!==s||document.hidden||s.fetching)return;
+    if(owner!==s||document.hidden||s.fetching||!s.polling)return;
     clearTimeout(s.timer);
     s.fetching=true;
     const start=now(),mode=quality;
@@ -166,6 +247,8 @@
       const buffer=await response.arrayBuffer();
       if(owner!==s)return;
       const fps=Number(response.headers.get('X-Game-Fps'));
+      const status=response.headers.get('X-Game-Status');
+      if(status)setHUD(...status.split(',').map(Number));
       if(fps>=20&&fps<=72)s.fps=fps;
       s.rtt=Math.round(now()-start);
       s.errors=0;
@@ -241,6 +324,8 @@
   const onKey=e=>{
     const s=owner;
     if(!s||e.metaKey||e.altKey)return;
+    if(e.type==='keydown'&&e.target===$('gameTone')&&
+       /^(Arrow|Home|End|Page)/.test(e.code))return;
     if(e.code==='KeyP'){
       e.preventDefault();
       if(e.type==='keydown'&&!e.repeat)pause(s,!s.paused);
@@ -259,21 +344,27 @@
     clearInput(s);flushAudio();clearImages();
     s.paused=on;
     if(!on)enableAudio();
-    describe(s);expedite(s,true);pump(s);
+    cancelFeed(s);describe(s);expedite(s,true);
+    if(s.polling)pump(s);
+    else if(!on)beginFeed(s);
   }
   $('gameRun').onclick=()=>{if(owner&&!owner.paused){latched=!latched;update(owner)}};
   $('gamePause').onclick=()=>{if(owner)pause(owner,!owner.paused)};
-  $('gameTone').onclick=()=>{
-    if(!owner)return;
-    tone=(tone+1)%3;save('gameLedTone',tone);describe(owner);expedite(owner);
+  $('gameTone').oninput=e=>{
+    contrast=e.target.valueAsNumber;paintSlider();
+    if(owner)expedite(owner);
   };
+  $('gameTone').onchange=()=>save('gameContrast',contrast);
+  $('gameTone').onpointerup=e=>e.target.blur();
   $('gameQuality').onclick=()=>{
     if(!owner)return;
     quality=(quality+1)%3;save('gamePicture',quality);clearImages();
+    beginFeed(owner);
     describe(owner);
   };
   $('gameSound').onclick=()=>{
     audible=!audible;save('gameAudio',audible);enableAudio();
+    if(owner)beginFeed(owner);
   };
   $('gameExit').onclick=()=>leave(owner);
   $('gameFull').hidden=!document.fullscreenEnabled;
@@ -295,6 +386,8 @@
     if(!s||owner!==s)return;
     owner=null;
     clearTimeout(s.timer);s.abort.abort();
+    clearTimeout(s.heartbeat);cancelFeed(s);
+    for(const request of s.inflight)request.abort();
     clearInput(s);clearImages();flushAudio();
     if(speaker){
       const ac=speaker.ctx;
@@ -319,9 +412,10 @@
     if(!state.power||!state.brightness)return toast(tr('Włącz ekran i zwiększ jasność.','Turn on the display and raise the brightness.'));
     if(state.stats?.panel_fault)return toast(tr('Sprawdź sterownik matrycy.','Check the display driver first.'));
     const s=owner={id:null,seq:0,cursor:0,held:0,pressed:0,paused:false,fast:-1000,next:0,
+      feed:null,stale:null,heartbeat:null,inflight:new Set(),credits:4,budgetAt:now(),ready:false,polling:false,
       fps:35,rate:16000,rtt:0,timer:null,abort:new AbortController(),errors:0,fetching:false};
     clearTimeout(pollTimer);++sequence;cancelFrames();
-    put('gameTitle',state.game.title);
+    put('gameTitle',state.game.title);paintSlider();setHUD();
     clearInput(s);describe(s);
     dialog.showModal();
     enableAudio();keepAwake(s);
@@ -337,7 +431,7 @@
       }
       s.id=data.id;s.rate=data.rate;
       if(owner!==s){post({op:'stop',id:s.id},undefined,true).catch(()=>{});return}
-      pump(s);
+      expedite(s,true);beginFeed(s);
     }catch{leave(s,tr('Brak połączenia z grą.','Could not connect to the game.'))}
     finally{clearTimeout(timeout)}
   };
@@ -347,7 +441,10 @@
   document.addEventListener('visibilitychange',()=>{
     if(!owner)return;
     if(document.hidden){clearInput(owner);pause(owner,true);flushAudio()}
-    else {keepAwake(owner);pump(owner)}
+    else {
+      keepAwake(owner);expedite(owner,true);
+      if(owner.polling)pump(owner);else beginFeed(owner);
+    }
   });
   window.addEventListener('pagehide',()=>leave(owner));
 })();

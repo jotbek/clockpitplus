@@ -22,14 +22,19 @@ with tempfile.TemporaryDirectory() as saves:
         os.execl("build/clockpitplus-game", "clockpitplus-game", str(root), saves, name)
     right.close()
     left.settimeout(8)
-    peak, samples, loud, motion = 0, 0, 0, set()
+    peak, samples, loud, motion, supply = 0, 0, 0, set(), set()
     started = time.monotonic()
     try:
         for i in range(125):
             held = 0 if i < 12 else 1 << (9 if i < 42 else 7 if i < 77 else 4)
-            left.send(struct.pack("=HHI", held, 0, 0))
+            left.send(struct.pack("=HHHH", held, 0, 0, i))
             msg = left.recv(100000)
-            assert len(msg) == 80904, ("packet", len(msg))
+            assert len(msg) == 80912, ("packet", len(msg))
+            health, armor, ammo, acknowledged = struct.unpack_from("=hhhH", msg, 80904)
+            if 6 <= i < 42:
+                assert 0 <= health <= 200 and 0 <= armor <= 200 and ammo >= 0
+                assert acknowledged <= i and i - acknowledged < 3
+                supply.add(ammo)
             seq, count = struct.unpack_from("=II", msg)
             assert seq == i + 1 and count <= 1024, (seq, count)
             if i == 0:
@@ -47,6 +52,8 @@ with tempfile.TemporaryDirectory() as saves:
         print(f"Start {first-started:.3f}s | {124/elapsed:.2f} fps | {len(motion)} LED frames "
               f"| {colors} indexed colors | {samples} stereo frames | {loud} audible packets | peak {peak}")
         assert len(motion) >= 30 and colors > 20 and peak > 256 and loud >= 4
+        assert len(supply) > 1, "The counters must follow the actual shots"
+        print(f"PASS  Real player telemetry, ammo {max(supply)} to {min(supply)}")
         assert abs(samples / 16000 - elapsed) < 0.3
         left.send(struct.pack("=HHI", 0, 0, 1))
         left.settimeout(.18)

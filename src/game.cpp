@@ -84,6 +84,7 @@ std::string Player::start(){
     close(pair[1]);
     if(!ok){close(pair[0]);pid=-1;return {};}
     fd=pair[0];serial=count=inputId=rateCount=0;measured=0;pad={};
+    displayed=0;setting=defaultContrast;previous=-2;filter.reset();
     lastFrame=lastRate=lastInput=Clock::now();
     return session;
 }
@@ -92,10 +93,11 @@ void Player::stop(){
         close(fd);fd=-1;closing=Clock::now();
         count=serial=0;measured=0;session.clear();pending.reset();
         for(auto& image:history)image.reset();
+        ++stream;changed.notify_all();
     }
     reap();
 }
-void Player::control(unsigned sequence,std::uint16_t held,std::uint16_t pressed,bool pause,int tone){
+void Player::control(unsigned sequence,std::uint16_t held,std::uint16_t pressed,bool pause,int contrast){
     if(!active() || sequence<=inputId)return;
     inputId=sequence;
     const auto now=Clock::now();
@@ -104,7 +106,8 @@ void Player::control(unsigned sequence,std::uint16_t held,std::uint16_t pressed,
     pad.held=pause?0:held;
     pad.pressed=pause?0:std::uint16_t(pad.pressed|pressed);
     pad.paused=pause;
-    pad.tone=std::uint16_t(tone);
+    pad.input=std::uint16_t(sequence);
+    setting=contrast;
     if(send(fd,&pad,sizeof pad,MSG_NOSIGNAL|MSG_DONTWAIT)==sizeof pad)pad.pressed=0;
 }
 void Player::tick(Clock::time_point now){
@@ -126,11 +129,23 @@ void Player::tick(Clock::time_point now){
         serial=pending->seq;count=std::min(capacity,count+1);
         history[serial%capacity]=std::move(pending);
         ++rateCount;lastFrame=now;
+        changed.notify_all();
     }
     if(now-lastRate>=1s){
         measured=rateCount/duration<double>(now-lastRate).count();
         rateCount=0;lastRate=now;
     }
+}
+const Picture& Player::display(){
+    // Retain the source throughout a pause. A slider move can recolor it
+    // immediately without advancing the engine, audio or adaptation.
+    const auto* frame=latest();
+    if(!frame || (displayed==serial && previous==setting))return output;
+    output=frame->led;
+    if(setting>=0)filter.apply(output,setting,displayed!=serial);
+    counters(output,frame->status);
+    previous=setting;displayed=serial;
+    return output;
 }
 Batch Player::since(std::uint32_t after)const{
     const bool reset=!after || after>serial || serial-after>count;
@@ -144,10 +159,10 @@ Batch Player::since(std::uint32_t after)const{
 // stereo PCM and zero or more independent 8-bit pictures with RGB565 palettes.
 // Mode 1 favors motion. Mode 2 preserves the native menu text. In mode 0
 // only the physical display shows the game.
-std::string Batch::encode(int quality,bool sound)const{
+std::string Batch::encode(int quality,bool sound,bool latestOnly)const{
     std::string bytes;
     const unsigned w=quality==2?width:width/2,h=quality==2?height:height/2;
-    const unsigned images=std::min<std::size_t>(quality==0?0:quality==2?1:4,frames.size());
+    const unsigned images=std::min<std::size_t>(quality==0?0:quality==2 || latestOnly?1:4,frames.size());
     unsigned samples=0;
     if(sound)for(auto& f:frames)samples+=f->samples;
     bytes.reserve(16+4*samples+images*(512+w*h));

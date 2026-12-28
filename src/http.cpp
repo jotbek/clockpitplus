@@ -253,6 +253,71 @@ bool apply_settings(App& a,const J& j,const std::string& file){
         return true;
     }
 }
+// A single authenticated POST carries pictures and sound downstream.
+// Input uses independent short requests. Neither video compression nor a
+// slow socket holds the display mutex. The 16-byte envelope survives HTTP
+// chunk splitting and coalescing, including through the SSH reverse proxy.
+struct GameFeed {
+    App& app;
+    const std::string id;
+    const std::uint64_t token;
+    unsigned cursor,lastPicture=0;
+    const int quality;
+    const bool sound;
+    z_stream codec{};
+    bool compressed=false;
+
+    GameFeed(App& a,std::string owner,unsigned after,int mode,bool audio,bool compress)
+        :app(a),id(std::move(owner)),token(++a.player.stream),cursor(after),
+         quality(mode),sound(audio){
+        compressed=compress && deflateInit(&codec,Z_BEST_SPEED)==Z_OK;
+        app.player.changed.notify_all();
+    }
+    ~GameFeed(){if(compressed)deflateEnd(&codec);}
+    bool send(httplib::DataSink& sink,std::string bytes,bool end=false){
+        if(compressed){
+            std::string out(deflateBound(&codec,bytes.size())+128,'\0');
+            codec.next_in=reinterpret_cast<Bytef*>(bytes.data());
+            codec.avail_in=uInt(bytes.size());
+            codec.next_out=reinterpret_cast<Bytef*>(out.data());
+            codec.avail_out=uInt(out.size());
+            const int result=deflate(&codec,end?Z_FINISH:Z_SYNC_FLUSH);
+            if(result!=(end?Z_STREAM_END:Z_OK) || codec.avail_in || !codec.avail_out)return false;
+            out.resize(out.size()-codec.avail_out);
+            bytes.swap(out);
+        }
+        if(!bytes.empty() && !sink.write(bytes.data(),bytes.size()))return false;
+        if(end)sink.done();
+        return true;
+    }
+    bool next(httplib::DataSink& sink){
+        auto& player=app.player;
+        std::unique_lock<std::mutex> lock(app.guard);
+        const auto ended=[&]{return app.stop || token!=player.stream || !player.owns(id);};
+        const bool ready=player.changed.wait_for(lock,1800ms,[&]{
+            const auto* p=player.latest();
+            return ended() || (p && p->seq!=cursor);
+        });
+        if(!ready || ended()){lock.unlock();return send(sink,{},true);}
+        const auto batch=player.since(cursor);
+        const auto status=player.latest()->status;
+        const auto fps=unsigned(player.rate()+.5);
+        lock.unlock();
+        cursor=batch.cursor;
+        // A full-size Detail image costs three ticks' bandwidth. Keep
+        // sending sound, inputs and status between those larger pictures.
+        const bool picture=quality==1 || (quality==2 && (!lastPicture || cursor-lastPicture>=3));
+        if(picture)lastPicture=cursor;
+        const auto payload=batch.encode(picture?quality:0,sound,true);
+        std::string bytes;
+        bytes.reserve(16+payload.size());
+        auto word=[&](unsigned v){bytes+=char(v&255);bytes+=char((v>>8)&255);};
+        word(payload.size());word(payload.size()>>16);word(fps);word(status.input);
+        word(status.health);word(status.armor);word(status.ammo);word(1);
+        bytes+=payload;
+        return send(sink,std::move(bytes));
+    }
+};
 void binary(Res& r,std::string bytes,bool deflate){
     // nginx strips Accept-Encoding before forwarding. The panel opts
     // into HTTP deflate explicitly. Clients can also request uncompressed bytes.
@@ -293,6 +358,7 @@ void serve(App& a,int port,const std::string& state_file) {
     // Keep an idle connection from queuing the other half of the UI.
     server.new_task_queue=[](){return new httplib::ThreadPool(7);};
     server.set_keep_alive_timeout(2);
+    server.set_tcp_nodelay(true);
     server.set_payload_max_length(112*1024);
     server.set_read_timeout(6,0);server.set_write_timeout(6,0);
     server.set_default_headers({{"Cache-Control","no-store"},{"X-Content-Type-Options","nosniff"},
@@ -411,25 +477,44 @@ void serve(App& a,int port,const std::string& state_file) {
                 if(!a.player.owns(id)){r.status=409;return;}
                 a.player.stop();a.recent.clear();a.plan();r.status=204;return;
             }
+            if(op=="stream"){
+                keys(body,{"op","id","after","quality","sound"});
+                const auto after=integer(body.at("after"),0,2147483647);
+                const auto quality=integer(body.at("quality"),0,2);
+                const bool sound=body.at("sound").get<bool>();
+                std::lock_guard<std::mutex> lock(a.guard);
+                if(!a.player.owns(id)){r.status=409;return;}
+                auto feed=std::make_shared<GameFeed>(a,id,after,quality,sound,q.get_param_value("deflate")=="1");
+                if(feed->compressed)r.set_header("Content-Encoding","deflate");
+                r.set_header("X-Accel-Buffering","no");
+                r.set_chunked_content_provider("application/octet-stream",
+                    [feed](std::size_t,httplib::DataSink& sink){return feed->next(sink);});
+                return;
+            }
             check(op=="sync" || op=="input");
-            keys(body,{"op","id","seq","held","pressed","paused","after","quality","sound","tone"});
+            keys(body,{"op","id","seq","held","pressed","paused","after","quality","sound","tone","contrast"});
             const auto sequence=integer(body.at("seq"),1,2147483647);
             const auto held=integer(body.at("held"),0,65535);
             const auto pressed=integer(body.at("pressed"),0,65535);
             const auto paused=body.at("paused").get<bool>();
             const auto tone=body.contains("tone")?integer(body.at("tone"),0,2):0;
+            check(!body.contains("tone") || !body.contains("contrast"));
+            const auto contrast=body.contains("contrast")?integer(body.at("contrast"),0,100):
+                (tone==2?-1:tone==1?0:game::defaultContrast);
             const auto after=op=="sync"?integer(body.at("after"),0,2147483647):0;
             const auto quality=op=="sync"?integer(body.at("quality"),0,2):0;
             const bool sound=op=="sync" && body.at("sound").get<bool>();
             std::unique_lock<std::mutex> lock(a.guard);
             if(!a.player.owns(id)){r.status=409;return;}
-            a.player.control(sequence,held,pressed,paused,tone);
+            a.player.control(sequence,held,pressed,paused,contrast);
             if(op=="input"){r.status=204;return;}
             const auto batch=a.player.since(after);
             const int fps=int(a.player.rate()+.5);
+            const auto status=a.player.latest()?a.player.latest()->status:game::Status{};
             lock.unlock();
             r.set_header("X-Game-Fps",std::to_string(fps));
-            binary(r,batch.encode(quality,sound),q.get_param_value("deflate")=="1");
+            r.set_header("X-Game-Status",std::to_string(status.health)+","+std::to_string(status.armor)+","+std::to_string(status.ammo));
+            binary(r,batch.encode(quality,sound,body.contains("contrast")),q.get_param_value("deflate")=="1");
         }catch(const std::exception&){r.status=400;json(r,{{"error","Invalid game request"}});}
     });
     auto play=[&](std::shared_ptr<Clip> clip){

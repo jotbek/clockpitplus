@@ -474,6 +474,7 @@ class SimulatorAPI(unittest.TestCase):
                 data = dict(op="sync", id=owner["id"], seq=1, held=0, pressed=0,
                             paused=False, quality=1, sound=True, after=0)
                 for bad in (dict(quality=3), dict(after=-1), dict(seq=False), dict(pressed=65536),
+                            dict(contrast=-1), dict(contrast=101), dict(contrast=True), dict(contrast=3, tone=1),
                             dict(held=-1), dict(sound="1"), dict(paused=1), dict(tone=3), dict(other=0)):
                     self.request(game, {**data, **bad}, 400)
                 self.request(game, {**data, "id": "no"}, 409)
@@ -508,6 +509,14 @@ class SimulatorAPI(unittest.TestCase):
                 self.assertTrue(self.state()["game"]["paused"])
                 stopped = self.frame()
                 time.sleep(.2)
+                self.assertEqual(stopped, self.frame())
+                data.update(seq=data["seq"]+1, contrast=100)
+                self.request(game, data)
+                time.sleep(.09)
+                self.assertNotEqual(stopped, self.frame())
+                data.update(seq=data["seq"]+1, contrast=38)
+                self.request(game, data)
+                time.sleep(.09)
                 self.assertEqual(stopped, self.frame())
                 self.request(game, {"op": "stop", "id": owner["id"]}, 204)
                 time.sleep(.18)
@@ -544,6 +553,69 @@ class SimulatorAPI(unittest.TestCase):
                 self.assertFalse(self.state()["power"])
                 self.change(power=True)
                 self.request("/api/logout", {}, 204)
+
+
+    @unittest.skipUnless(os.environ.get("CLOCKPIT_TEST_GAME"), "optional local game core and IWAD")
+    def test_game_stream(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.simulator(Path(tmp), proxy=True, game=True):
+                path = "/api/game"
+                owner = self.request(path, {"op": "start"})
+                feed = dict(op="stream", id=owner["id"], after=0, quality=2, sound=True)
+                self.request(path, {**feed, "id": "different"}, 409)
+                self.request(path, {**feed, "id": "different"}, 403, **{KEY: "no"})
+                for bad in (dict(after=-1), dict(quality=5), dict(sound="yes"), dict(held=1)):
+                    self.request(path, {**feed, **bad}, 400)
+                headers = {**self.headers, "Origin": self.origin, "Content-Type": "application/json"}
+                conn = http.client.HTTPConnection(HOST, self.port, timeout=5)
+                try:
+                    conn.request("POST", path+"?deflate=1", json.dumps(feed), headers)
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.getheader("X-Accel-Buffering"), "no")
+                    self.assertEqual(response.getheader("Content-Encoding"), "deflate")
+                    self.assertTrue(response.chunked)
+                    codec, buf = zlib.decompressobj(), bytearray()
+
+                    def read(n):
+                        while len(buf) < n:
+                            chunk = response.read1(65536)
+                            self.assertTrue(chunk, "stream ended early")
+                            buf.extend(codec.decompress(chunk))
+                        data = bytes(buf[:n])
+                        del buf[:n]
+                        return data
+
+                    ack, cursor, seen, detail, pcm = 0, 0, 0, 0, 0
+                    for seq in range(1, 21):
+                        self.request(path, dict(op="input", id=owner["id"], seq=seq, pressed=0,
+                                                held=0, paused=False, contrast=35), 204)
+                        length, _, ack, hp, armor, ammo, version = struct.unpack("<IHHhhhH", read(16))
+                        self.assertEqual(version, 1)
+                        self.assertLess(length, 144*1024)
+                        frame = read(length)
+                        magic, _, tick, samples, count, w, h = struct.unpack_from("<HHIHHHH", frame)
+                        self.assertEqual(magic, 0x5043)
+                        self.assertGreater(tick, cursor)
+                        cursor = tick
+                        self.assertIn(count, (0, 1))
+                        self.assertEqual(length, 16+4*samples+count*(512+w*h))
+                        if count:
+                            self.assertEqual((w, h), (320, 200))
+                            detail += 1
+                        if samples:
+                            pcm += 1
+                        if hp > 0 and armor >= 0 and ammo >= 0:
+                            seen += 1
+                    self.assertGreater(ack, 0)
+                    self.assertGreater(seen, 8)
+                    self.assertGreater(detail, 2)
+                    self.assertGreater(pcm, detail)
+                    self.request(path, dict(op="stop", id=owner["id"]), 204)
+                    codec.decompress(response.read())
+                    self.assertTrue(codec.eof)
+                finally:
+                    conn.close()
 
 
 if __name__ == "__main__":

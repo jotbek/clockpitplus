@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build a private PrBoom core for the optional Clockpit+ controller.
 
-The working tree of the engine stays untouched. Only the launch arguments
-and a small check for the sound-effects-only build differ from upstream.
+The working tree of the engine stays untouched. The private build adds
+launch arguments, an effects-only check and a read-only status query.
 """
 import argparse
 import os
@@ -46,10 +46,34 @@ def main():
         # The frontend checks this symbol before loading any content and checks
         # the engine flag before running its first frame.
         with core.open("a") as out:
-            out.write("\nRETRO_API unsigned retro_clockpit_sfx(void)\n"
-                      "{\n   return nomusicparm ? 1u : 0u;\n}\n")
+            out.write(r'''
+#include "../src/d_items.h"
+RETRO_API unsigned retro_clockpit_sfx(void)
+{
+   return nomusicparm ? 1u : 0u;
+}
+
+/* Numeric values only. Keep the engine's types inside the core. */
+RETRO_API unsigned retro_clockpit_status(int *values)
+{
+   const player_t *p;
+   unsigned ammo = NUMAMMO;
+   if (!values || gamestate != GS_LEVEL || menuactive != mnact_inactive ||
+       (unsigned)displayplayer >= MAXPLAYERS || !playeringame[displayplayer])
+      return 0;
+   p = &players[displayplayer];
+   if (!p->mo)
+      return 0;
+   if (weaponinfo && (unsigned)p->readyweapon < NUMWEAPONS)
+      ammo = weaponinfo[p->readyweapon].ammo;
+   values[0] = p->health;
+   values[1] = p->armorpoints;
+   values[2] = ammo < NUMAMMO ? p->ammo[ammo] : -1;
+   return 1;
+}
+''')
         insert_after(tree / "libretro/link.T", "retro_api_version;",
-                     "\n      retro_clockpit_sfx;")
+                     "\n      retro_clockpit_sfx;\n      retro_clockpit_status;")
         cmd = ["make", f"-j{max(args.j, 1)}", "platform=unix", "HAVE_HW_RENDER=0",
                "HAVE_HW_GL=0", "HAVE_HW_VULKAN=0"]
         if os.getenv("CC"):
@@ -58,8 +82,9 @@ def main():
         symbols = subprocess.run(["nm", "-D", "--defined-only", "prboom_libretro.so"],
                        cwd=tree, check=True, stdout=subprocess.PIPE,
                        text=True).stdout
-        if " retro_clockpit_sfx" not in symbols:
-            raise RuntimeError("The core does not export the sound mode check")
+        for symbol in ("retro_clockpit_sfx", "retro_clockpit_status"):
+            if " " + symbol not in symbols:
+                raise RuntimeError(f"Missing core export {symbol}")
         for src, name in (("prboom_libretro.so", "clockpit-prboom.so"),
                           ("libretro/libretro-common/include/libretro.h", "libretro.h"),
                           ("COPYING", "COPYING")):

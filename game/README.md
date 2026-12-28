@@ -15,9 +15,11 @@ Use your own licensed `doom2.wad` or the free [Freedoom: Phase 2](https://freedo
 | Map, game menu | Map, Menu | M, Esc |
 | Pause the player | Pause | P |
 
-**Smooth** shows recent 160×100 frames on the phone. **Detail** sends the latest 320×200 picture for small text. **LED only** keeps the controls and sound active while using less bandwidth. The rate in the header is the game rate on the Pi. The time in milliseconds measures a round trip for controls, pictures and sound.
+**Smooth** shows the newest 160×100 picture as soon as it arrives. **Detail** sends 320×200 every third tick for small text. **LED only** keeps controls, counters and sound active while using less bandwidth. The header shows the Pi's game rate and the control request round trip.
 
-Tap **LED · Contrast** to cycle between adaptive contrast, brighter shadows and the original signal. The selection stays on this phone and changes only the physical game picture. The global brightness slider and the regular animations keep their settings.
+**LED contrast** runs from 0 to 100 and starts at 38. Lower it to lift shadows and separate bright surfaces. Raise it for deeper blacks. Pause with **Ⅱ** to compare the same view. The setting stays on this device. It leaves the phone picture, panel brightness and other scenes unchanged.
+
+Both displays show **heart** (health), **shield** (armor) and **round** (ammo). A dash means the selected weapon requires no ammo. The LED strip uses fixed, high-contrast digits. If upgrading an older player, rebuild the core and helper below for the counters.
 
 ## Optional setup
 
@@ -50,8 +52,8 @@ Run `node tests/game.cjs` in another terminal with Playwright and Chromium insta
 
 ## How it works
 
-The optional frontend uses the [PrBoom libretro core](https://github.com/libretro/libretro-prboom/tree/d8d620e2fbf52b7d728ac06274dc1adb41ddbd84). The build script extracts the pinned source to a temporary directory, supplies `-nomusic -skill 2 -warp 1` and exports a check for the music flag. Only the local build uses the resulting shared library and the upstream libretro header. The [core's license](https://github.com/libretro/libretro-prboom/blob/d8d620e2fbf52b7d728ac06274dc1adb41ddbd84/COPYING) applies separately. This project distributes no engine binaries.
+The optional frontend uses the [PrBoom libretro core](https://github.com/libretro/libretro-prboom/tree/d8d620e2fbf52b7d728ac06274dc1adb41ddbd84). The build script extracts the pinned source to a temporary directory, supplies `-nomusic -skill 2 -warp 1` and exports a check for the music flag and reads numeric player status. Only the local build uses the resulting shared library and the upstream libretro header. The [core's license](https://github.com/libretro/libretro-prboom/blob/d8d620e2fbf52b7d728ac06274dc1adb41ddbd84/COPYING) applies separately. This project distributes no engine binaries.
 
 The helper runs as a separate user process without access to the clock's HTTP socket or proxy environment. The authenticated endpoint `POST /api/game` accepts a single session owner and a fixed set of commands. It accepts no filenames, downloads or executable arguments. The helper releases keys after 350 ms of silence and freezes after 800 ms. After 10 seconds without controller updates the clock resumes. Choosing a scene, starting a Studio clip or turning off the panel also ends play.
 
-The LED output lifts dark game textures after scaling to 64×64. It keeps black off and preserves the normal rotation, brightness and HUB75 channel limit. The phone gets the original colors and stereo PCM over the existing authenticated connection. No microphone, extra listening port or public file server is required.
+The LED output lifts dark game textures after scaling to 64×64. It keeps black off and preserves the normal rotation, brightness and HUB75 channel limit. The phone receives the original colors and stereo PCM through a streaming POST. Independent, short requests carry control changes. If a proxy buffers the stream, the controller falls back to requesting the latest image. No microphone, extra listening port or public file server is required.

@@ -261,9 +261,9 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
         last=now;
         if(!was_game)app.recent.clear();
         was_game=true;
-        if(auto packet=app.player.latest()){
+        if(app.player.latest()){
             Frame game;
-            game.data=packet->led;
+            game.data=app.player.display();
             app.preview=rotate(game,app.settings.rotation);
             app.recent.push(app.preview,now);
         }

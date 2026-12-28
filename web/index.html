@@ -467,6 +467,11 @@
   <div class="gameLayout">
     <div class="gameTop">
       <div class="gameHeading"><strong id="gameTitle"></strong><small id="gameStatus" role="status"></small></div>
+      <div id="gameHUD" aria-hidden="true">
+        <span data-label="Zdrowie|Health"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14 2 8C-2 3 4-1 8 4c4-5 10-1 6 4Z"/></svg><b id="gameHealth"></b></span>
+        <span data-label="Pancerz|Armor"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 2 3v4q0 5 6 8 6-3 6-8V3Zm0 2v10Q4 10 4 7V4.5Z" fill-rule="evenodd"/></svg><b id="gameArmor"></b></span>
+        <span data-label="Amunicja|Ammo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5 4.5 1 7 5v7H2ZM9 5l2.5-4L14 5v7H9ZM2 13h5v2H2ZM9 13h5v2H9Z"/></svg><b id="gameAmmo"></b></span>
+      </div>
       <button id="gameSound" aria-pressed="false"></button>
       <button id="gamePause" data-icon="pause" data-label="Pauza|Pause"></button>
       <button id="gameExit" data-icon="close" data-label="Wróć do zegara|Back to clock"></button>
@@ -501,7 +506,10 @@
     </div>
     <div class="gameBottom">
       <button data-pad="3" data-label="Menu gry|Game menu">Menu</button>
-      <button id="gameTone"></button>
+      <label class="gameAdjust" for="gameTone">
+        <span data-pl="Kontrast LED">LED contrast</span><output id="gameToneValue" for="gameTone">38</output>
+        <input id="gameTone" type="range" min="0" max="100" step="1" value="38" data-label="Kontrast LED|LED contrast">
+      </label>
       <button id="gameQuality"></button>
       <span id="gameKeys" data-pl="WASD · ← → obrót · Spacja strzał · E użyj · P pauza">WASD · ← → turn · Space fire · E use · P pause</span>
       <button id="gameFull" data-icon="expand" data-label="Pełny ekran|Full screen"></button>

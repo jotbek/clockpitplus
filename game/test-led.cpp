@@ -3,40 +3,59 @@
 #include "hub75_frame.hpp"
 #include <cassert>
 #include <cstdio>
+#include <set>
 
 int main(){
-    const cp::game::LedTone curve;
-    hub75::Pixels image{};
-    for(int x=0;x<256;x++)for(int c=0;c<3;c++)image[3*x+c]=x;
-    image[900]=25;image[901]=20;image[902]=11;
-    image[903]=25;
-    curve.apply(image);
-    assert(image[0]==0 && image[765]==255);
-    for(int i=1;i<256;i++){
-        assert(image[3*i]>=image[3*i-3]);
-        assert(image[3*i]==image[3*i+1] && image[3*i]==image[3*i+2]);
+    using namespace cp::game;
+    Contrast curve;
+    Picture ramp{};
+    for(int x=0;x<64;x++)for(int y=0;y<64;y++)
+        for(int c=0;c<3;c++)ramp[3*(x*64+y)+c]=std::min(255,4*x+x/16);
+    auto at=[&](int slider){
+        auto out=ramp;
+        curve.apply(out,slider,false);
+        return out;
+    };
+    const auto soft=at(0),medium=at(defaultContrast),hard=at(100);
+    assert(soft[0]==0 && medium[0]==0 && hard[0]==0);
+    assert(soft.back()==255 && medium.back()==255 && hard.back()==255);
+    assert(soft[3*64*2]>medium[3*64*2] && medium[3*64*2]>hard[3*64*2]);
+    assert(soft[3*64*35]<medium[3*64*35] && medium[3*64*35]<hard[3*64*35]);
+    assert(medium==at(defaultContrast));
+    std::set<std::pair<int,int>> steps;
+    for(int s=0;s<=100;s++){
+        auto rgb=at(s);
+        steps.emplace(rgb[3*64*2],rgb[3*64*35]);
+        for(int i=0;i<4096;i++){
+            assert(rgb[i*3]==rgb[i*3+1] && rgb[i*3]==rgb[i*3+2]);
+            if(i>=64)assert(rgb[i*3]+2>=rgb[(i-64)*3]);
+        }
     }
-    assert(image[900]>=hub75::stableChannel(280,160));
-    assert(image[900]>image[901] && image[901]>image[902]);
-    assert(image[903]==image[900] && !image[904] && !image[905]);
-    cp::game::Contrast detail;
-    hub75::Pixels gray{};
-    for(int value:{0,25,48,100,255}){
-        gray.fill(value);
-        auto out=gray;
-        detail.apply(out);
-        for(int i=1;i<64;i++){out=gray;detail.apply(out);}
-        for(auto c:out)assert(c==out[0]);
-        if(value==0 || value==255)assert(out[0]==value);
-        else assert(out[0]>=128 && out[0]<=223);
-        const auto settled=out;
-        out=gray;detail.apply(out);assert(out==settled);
-    }
+    assert(steps.size()>50);
+    Picture neutral{};
+    neutral.fill(0);
+    neutral[3*7]=127;
+    curve.apply(neutral,100);
+    assert(neutral[3*7] && !neutral[3*7+1] && !neutral[3*7+2]);
+    auto base=medium;
+    counters(base,{});
+    assert(base==medium);
     hub75::Encoder encoder;
     hub75::Frame frame;
-    for(int level:{1,39,128,255,280,510}){
-        encoder.encode(image,1,frame,level,160);
-        assert(hub75::valid(frame) && frame.peak<=hub75::PEAK);
+    for(int value:{0,1,6,9,10,25,60,99,100,200,600,999}){
+        auto a=soft,b=hard;
+        const Status status{std::int16_t(value),std::int16_t(value),std::int16_t(value?value:-1)};
+        counters(a,status);counters(b,status);
+        for(int x=0;x<64;x++)for(int y=0;y<64;y++)for(int c=0;c<3;c++){
+            const int pos=(64*x+y)*3+c;
+            if(y>=sceneRows)assert(a[pos]==b[pos]);
+            else assert(a[pos]==soft[pos]);
+            if(y==sceneRows || y==63)assert(!a[pos]);
+        }
+        for(int level:{1,39,128,255,280,510}){
+            encoder.encode(a,1,frame,level,160);
+            assert(hub75::valid(frame) && frame.peak<=hub75::PEAK);
+        }
     }
-    std::puts("PASS  game shadows, neutral ramp, channel isolation and active channel limit");
+    std::printf("PASS  %zu contrast pairs, neutral ramp, status isolation and peak channel limit\n",steps.size());
 }

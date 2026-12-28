@@ -51,7 +51,11 @@ struct Exchange {
             const auto elapsed=duration_cast<milliseconds>(Clock::now()-start).count();
             const int ms=int(elapsed%86400000)/20*20;
             const auto render_start=Clock::now();
-            if (ms!=last) { pixels=renderer.render(Clock::now(),app.hardware_pwm?ceiling:0); last=ms; }
+            // Pick up new player frames at each physical swap. The clock
+            // and its animations continue to advance at their usual 50 Hz.
+            if (ms!=last || renderer.was_game) {
+                pixels=renderer.render(Clock::now(),app.hardware_pwm?ceiling:0); last=ms;
+            }
             encoder.encode(pixels.data,ms,*target,renderer.outputBrightness,ceiling);
             guard.lock();
             prepare_ms=duration<double,std::milli>(Clock::now()-render_start).count();

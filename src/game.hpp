@@ -1,6 +1,8 @@
 #pragma once
 #include "game_wire.hpp"
+#include "game_led.hpp"
 #include <chrono>
+#include <condition_variable>
 #include <memory>
 #include <string>
 #include <vector>
@@ -14,7 +16,7 @@ struct Batch {
     std::uint32_t cursor=0;
     bool reset=false;
     std::vector<std::shared_ptr<const Packet>> frames;
-    std::string encode(int quality,bool sound)const;
+    std::string encode(int quality,bool sound,bool latestOnly=false)const;
 };
 
 class Player {
@@ -31,8 +33,13 @@ public:
     bool paused()const{return pad.paused;}
     double rate()const{return measured;}
     const Packet* latest()const{return count?history[serial%capacity].get():nullptr;}
+    const Picture& display();
+    // Called with the application mutex. A new picture stream supersedes
+    // the old one when the controller changes picture or sound settings.
+    std::condition_variable changed;
+    std::uint64_t stream=0;
     std::string start();
-    void control(unsigned sequence,std::uint16_t held,std::uint16_t pressed,bool pause,int tone);
+    void control(unsigned sequence,std::uint16_t held,std::uint16_t pressed,bool pause,int contrast);
     Batch since(std::uint32_t after)const;
     void tick(Clock::time_point now);
     void stop();
@@ -44,6 +51,10 @@ private:
     double measured=0;
     Clock::time_point lastInput{},lastFrame{},lastRate{},closing{};
     Pad pad{};
+    Contrast filter;
+    int setting=defaultContrast,previous=-2;
+    unsigned displayed=0;
+    Picture output{};
     std::array<std::shared_ptr<const Packet>,capacity> history{};
     std::shared_ptr<Packet> pending;
     void reap();

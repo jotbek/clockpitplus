@@ -1,6 +1,5 @@
 // Optional, out-of-process libretro frontend. No game logic or assets.
 #include "game_wire.hpp"
-#include "game_led.hpp"
 #include <libretro.h>
 #include <algorithm>
 #include <cerrno>
@@ -26,8 +25,6 @@ using Clock=std::chrono::steady_clock;
 using namespace std::chrono_literals;
 namespace fs=std::filesystem;
 Packet packet;
-const LedTone ledTone;
-Contrast contrast;
 Pad pad;
 const char *base=nullptr,*save=nullptr;
 bool done=false,gotVideo=false;
@@ -156,8 +153,6 @@ void video(const void *src,unsigned w,unsigned h,std::size_t pitch){
             packet.led[i+2]=light(blue[x],31);
         }
     }
-    if(pad.tone==0)contrast.apply(packet.led);
-    if(pad.tone==1)ledTone.apply(packet.led);
 }
 template<class T>T load(void *lib,const char *name){
     auto p=reinterpret_cast<T>(dlsym(lib,name));
@@ -182,6 +177,9 @@ void run(const fs::path& wad){
     CORE(retro_get_system_av_info); CORE(retro_run);
 #undef CORE
     const auto onlySfx=load<unsigned(*)()>(lib,"retro_clockpit_sfx");
+    // Older private installations can still play until the core is rebuilt.
+    const auto status=reinterpret_cast<unsigned(*)(int*)>(dlsym(lib,"retro_clockpit_status"));
+    if(!status)std::fputs("Rebuild the optional core to enable numeric status\n",stderr);
     if(retro_api_version()!=RETRO_API_VERSION)throw std::runtime_error("Incompatible core API");
     retro_set_environment(environment);
     retro_set_input_state(input);
@@ -210,7 +208,7 @@ void run(const fs::path& wad){
             lastPad=now;
             pad.pressed|=incoming.pressed | (incoming.held & ~pad.held);
             pad.held=incoming.held;pad.paused=incoming.paused;
-            pad.tone=incoming.tone;
+            pad.input=incoming.input;
         }
         if(done || now-lastPad>12s)break;
         if(now-lastPad>350ms)pad.held=pad.pressed=0;
@@ -223,6 +221,14 @@ void run(const fs::path& wad){
         packet.samples=0;
         retro_run();
         if(gotVideo && !done){
+            int values[3]{};
+            packet.status={};
+            packet.status.input=pad.input;
+            if(status && status(values)){
+                packet.status.health=std::int16_t(std::clamp(values[0],0,999));
+                packet.status.armor=std::int16_t(std::clamp(values[1],0,999));
+                packet.status.ammo=std::int16_t(std::clamp(values[2],-1,999));
+            }
             ++packet.seq;
             // Congestion may drop one stale picture. Never block the engine
             // on a web browser or retain an unbounded queue of old sounds.
