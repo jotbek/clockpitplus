@@ -94,6 +94,11 @@ static int play(App& app,Bus *bus,PwmClient *pwm=nullptr) {
         app.stats.panel_fault=true;
     }
     const int ceiling=pwm && !safety.locked?pwm->maxTicks():20;
+    {
+        std::lock_guard<std::mutex> lock(app.guard);
+        app.maxBrightness=app.simulate?MAX_BRIGHTNESS:brightnessLimit(ceiling);
+        app.settings.brightness=std::min(app.settings.brightness,app.maxBrightness);
+    }
     std::thread render(&Exchange::produce,&q,std::ref(app),ceiling);
     double prep=0,total_ms=0;
     while(!quitting && !app.stop) {

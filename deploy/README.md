@@ -129,7 +129,14 @@ The main service starts the local socket automatically. It accepts a single clie
 
 ### Brightness and checks
 
-The phone slider uses 0–255. The local service caps the short pulse at **2 µs by default**. With suitable power and wiring, a local administrator can set `CLOCKPIT_PWM_BASE_US` to `2`, `3`, `4`, `6` or `8` in the **scanner** service. The second pulse lasts twice as long. The 8 µs cap gives four times the original on-time per scan at full scale. Average current increases with on-time. Check the power supply and measure the actual load on your hardware before raising the limit. The Pi cannot measure matrix supply current.
+The **scanner** service sets the local ceiling with `CLOCKPIT_PWM_BASE_US`. The second pulse lasts twice as long as the first. The web app reads `brightness_max` from the device and cannot change this ceiling.
+
+| Service setting | Phone range | Short / long pulses at 100% | At 200% |
+|---|---|---|---|
+| `2` (default), `3`, `4`, `6`, `8` | 0–255 | 2/4, 3/6, 4/8, 6/12, 8/16 µs respectively | Unavailable |
+| `16` (extended) | 0–510 | 8/16 µs | 16/32 µs |
+
+Moving from `8` to `16` preserves every existing level through 255. Saved levels above 255 are capped at 255 if a lower profile starts later. On a given scan, 200% doubles LED on-time compared with 100%. Dense frames can take longer to scan. The 80-channel peak limit stays in effect. Longer pulses increase average current. Check the separate matrix power harness and supply capacity and measure the actual load before using the extended range. The Pi cannot measure matrix supply current.
 
 For example, this override selects the default 2 µs cap explicitly.
 

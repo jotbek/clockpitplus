@@ -396,6 +396,9 @@ void pwm_link() {
     static_assert(hub75::pwmTicks(nullptr)==20 && hub75::pwmTicks("2")==20);
     static_assert(hub75::pwmTicks("3")==30 && hub75::pwmTicks("4")==40);
     static_assert(hub75::pwmTicks("6")==60 && hub75::pwmTicks("8")==80);
+    static_assert(hub75::pwmTicks("16")==160 && !hub75::pwmTicks("160") && !hub75::pwmTicks("15"));
+    static_assert(hub75::brightnessLimit(80)==255 && hub75::brightnessLimit(160)==510);
+    check(hub75::readCeiling(hub75::greeting(160))==160, "extended PWM handshake");
     static_assert(!hub75::pwmTicks("") && !hub75::pwmTicks("0") && !hub75::pwmTicks("5"));
     static_assert(!hub75::pwmTicks("9") && !hub75::pwmTicks("60") && !hub75::pwmTicks("-1"));
     check(hub75::readCeiling(hub75::greeting(81))==0 &&
@@ -456,6 +459,11 @@ void panel() {
     check(hub75::valid(packed) && packed.peak==80, "full-white peak channel limit");
     for (const auto& plane : packed.rows) for (const auto& row : plane)
         check(row.count==384 && row.parts()==5, "white frame must preserve all channels");
+    encoder.encode(source.data,1,packed,510,160);
+    check(hub75::valid(packed) && packed.brightness==510 && packed.peak==80 &&
+          packed.pulses==320,"extended profile preserves the peak limit even on white");
+    encoder.encode(source.data,1,packed,510,80);
+    check(packed.brightness==255,"older profiles clamp extended settings");
 
     source.clear();
     source.set(13,5,{255,0,0});
@@ -476,11 +484,13 @@ void panel() {
         }
     }
     check(sum==encoder.curve[137], "dither energy over 256 scans");
-    for (int cap:{20,30,40,60,80}) {
+    for (int cap:{20,30,40,60,80,160}) {
         int previous=0;
-        for(int level=0;level<=255;++level) {
+        for(int level=0;level<=hub75::brightnessLimit(cap);++level) {
             const auto width=hub75::exposureTicks(level,cap);
             check(width>=20 && width<=cap && width>=previous,"bounded OE duration");
+            if(level<=255)check(width==std::max(20,(level*std::min(cap,80)+254)/255),
+                                "previously saved levels retain their pulse widths");
             previous=width;
         }
         check(previous==cap,"full brightness uses configured OE duration");
@@ -489,11 +499,11 @@ void panel() {
     source.set(0,0,{255,0,0});
     source.set(1,0,{0,255,0});
     source.set(2,0,{0,0,255});
-    for(int brightness:{0,1,26,39,62,64,127,254,255}){
+    for(int brightness:{0,1,26,39,62,64,127,254,255,256,320,383,509,510}){
         int hits[3]{},energy[3]{};
-        const int ticks=hub75::exposureTicks(brightness,80);
+        const int ticks=hub75::exposureTicks(brightness,160);
         for(int n=0;n<128;++n){
-            encoder.encode(source.data,n,packed,brightness,80);
+            encoder.encode(source.data,n,packed,brightness,160);
             check(hub75::valid(packed),"dimmed frame validation");
             for(int c=0;c<3;++c){
                 int weight=0;
@@ -514,7 +524,7 @@ void panel() {
     }
     packed.brightness=-1;
     check(!hub75::valid(packed),"invalid negative brightness");
-    packed.brightness=256;
+    packed.brightness=511;
     check(!hub75::valid(packed),"invalid high brightness");
     packed.brightness=0;
     check(!hub75::valid(packed),"zero brightness with active output");

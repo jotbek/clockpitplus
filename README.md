@@ -75,7 +75,9 @@ The default driver controls output enable (OE) on GPIO 4. A Bonnet with the sepa
 
 ## Brightness and telemetry
 
-The brightness slider spans **0–255**. Tap the percentage to enter an exact value. In hardware PWM mode, the scanner shortens the light pulse first and applies any remaining dimming to the color-corrected data. This preserves color detail at low settings. The selected installation profile sets the maximum pulse duration. The [encoder](src/hub75_frame.hpp) splits dense rows to limit each pulse to 80 simultaneous RGB channels. Actual supply current requires an external measurement.
+Tap the percentage next to **Brightness** to select a preset or enter an exact level. **100%** is always 255. On the optional [extended PWM profile](deploy/README.md#brightness-and-checks) the slider continues past the center mark to **200%** (510). The gold range increases LED on-time and average power draw. The phone preview stops at 100% to preserve colors. Actual light output depends on the scan rate and the image.
+
+In hardware PWM mode the scanner shortens the light pulse first and applies any remaining dimming to the color-corrected data. This preserves color detail at low settings. The [encoder](src/hub75_frame.hpp) splits dense rows to limit each pulse to 80 simultaneous color channels at every setting. Actual supply current requires an external measurement.
 
 **Device stats** cycles through nine English pages. At normal speed each page stays visible for four seconds. The phone's **Telemetry** page also offers charts and CSV export.
 

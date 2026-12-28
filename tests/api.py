@@ -203,7 +203,8 @@ class SimulatorAPI(unittest.TestCase):
         self.request("/api/state", status=403, Host="clockpit.invalid")
         for headers in ({"Origin": None}, {"Origin": PROXY_ORIGIN}, {"Content-Type": "text/plain"}):
             self.request("/api/set", {"brightness": 55}, 403, **headers)
-        for invalid in (b"{", {}, {"id": "missing"}, {"id": "clock", "brightness": 256},
+        for invalid in (b"{", {}, {"id": "missing"}, {"id": "clock", "brightness": 511},
+                        {"brightness": -1}, {"brightness": 256.5},
                         {"speed": .24}, {"speed": 3.01}, {"rotation": 45}, {"overlay": 1},
                         {"playlist": ["maze", "maze"]}, {"playlist": ["missing"]},
                         {"slideshow": 4}, {"action": "boost"}, {"unknown": True}):
@@ -212,6 +213,21 @@ class SimulatorAPI(unittest.TestCase):
         self.assertEqual({key: state[key] for key in expected}, expected)
         self.assertEqual(json.loads(self.settings.read_text(encoding="utf-8")), expected)
         return expected
+
+    def test_extended_brightness(self):
+        with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:
+            directory = Path(temp)
+            with self.simulator(directory):
+                self.assertEqual(self.state()["brightness_max"], 510)
+                previous = self.wait_frame(any, "initial scene")
+                self.change(id="rainbow", paused=True)
+                frame = self.wait_frame(lambda f: f != previous and any(f), "rainbow")
+                for level in (0, 39, 255, 256, 383, 510):
+                    self.change(brightness=level)
+                    self.assertEqual(self.state()["brightness"], level)
+                    self.wait_frame(lambda f: f == frame, "unscaled RGB preview")
+            with self.simulator(directory):
+                self.assertEqual(self.state()["brightness"], 510)
 
     def test_clock_design(self):
         with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:

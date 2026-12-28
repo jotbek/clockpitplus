@@ -16,7 +16,7 @@ static_assert(sizeof(Frame)==82192);
 enum class Ack:std::uint32_t { shown=0x43500201, dropped, locked, closed };
 inline Ack greeting(unsigned ceiling){return Ack(0x43500300u+ceiling);}
 inline int readCeiling(Ack ack){
-    for(int ticks:{20,30,40,60,80})if(ack==greeting(ticks))return ticks;
+    for(int ticks:{20,30,40,60,80,EXTENDED_TICKS})if(ack==greeting(ticks))return ticks;
     return 0;
 }
 inline bool sendPacket(int fd,const void *data,std::size_t length){

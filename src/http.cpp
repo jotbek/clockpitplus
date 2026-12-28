@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "brightness.hpp"
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <openssl/crypto.h>
@@ -64,14 +65,14 @@ struct PlaybackChange {
         if(reschedule)a.plan();
     }
 };
-PlaybackChange prepare(Settings s,const J& j) {
+PlaybackChange prepare(Settings s,const J& j,int maxBrightness) {
     keys(j,{"id","brightness","speed","overlay","power","paused","rotation",
             "slideshow","playlist","action","clock"});
     if(j.contains("id")){
         s.id=j.at("id").get<std::string>();check(known(s.id));
         s.power=true;s.paused=false;
     }
-    if(j.contains("brightness"))s.brightness=integer(j.at("brightness"),0,255);
+    if(j.contains("brightness"))s.brightness=integer(j.at("brightness"),0,maxBrightness);
     if(j.contains("speed")){
         s.speed=j.at("speed").get<double>();
         check(j.at("speed").is_number() && s.speed>=.25 && s.speed<=3.);
@@ -153,6 +154,7 @@ std::shared_ptr<Clip> studio(const J& j){
 J state(App&a,bool proxy) {
     std::unique_lock<std::mutex> g(a.guard);
     auto cfg=a.settings;
+    const int maxBrightness=a.maxBrightness;
     auto m=a.metrics;
     auto s=a.stats;
     const int left=a.clip?a.clip->remaining(Time::now()):0;
@@ -161,6 +163,7 @@ J state(App&a,bool proxy) {
     auto t=std::time(nullptr);std::tm local{};
     localtime_r(&t,&local);std::strftime(now,sizeof(now),"%H:%M:%S",&local);
     J out=configuration(cfg);
+    out["brightness_max"]=maxBrightness;
     out["classic_url"]=proxy?"/":"";
     out["proxy"]=proxy;
     out["studio_remaining"]=left;
@@ -187,8 +190,9 @@ bool apply_settings(App& a,const J& j,const std::string& file){
         std::unique_lock<std::mutex> g(a.guard);
         const unsigned generation=a.generation;
         Settings previous=a.settings;
+        const int maxBrightness=a.maxBrightness;
         g.unlock();
-        auto change=prepare(previous,j);
+        auto change=prepare(previous,j,maxBrightness);
         auto cfg=configuration(change.settings);
         const bool persist=!file.empty() && configuration(previous)!=cfg;
         if(persist){
@@ -211,7 +215,7 @@ void json(Res& r,const J& j) {
 
 void load_settings(App& app,const std::string& path) {
     if(path.empty() || !std::ifstream(path))return;
-    try {prepare(app.settings,parse(read_file(path))).publish(app);}
+    try {prepare(app.settings,parse(read_file(path)),hub75::MAX_BRIGHTNESS).publish(app);}
     catch(const std::exception&){std::fprintf(stderr,"Invalid configuration. Using defaults.\n");}
 }
 void serve(App& a,int port,const std::string& state_file) {

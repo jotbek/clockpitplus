@@ -9,6 +9,7 @@
 namespace hub75 {
 constexpr Word pwmTicks(const char *us){
     if(!us)return 20;
+    if(us[0]=='1' && us[1]=='6' && !us[2])return EXTENDED_TICKS;
     if(!us[0] || us[1])return 0;
     switch(us[0]){
     case '2': case '3': case '4': case '6': case '8': return (us[0]-'0')*10u;
@@ -54,7 +55,7 @@ struct PwmBus : Bus {
         return false;
     }
     bool dim(int brightness){
-        if(brightness<0 || brightness>255 || !ready())return false;
+        if(brightness<0 || brightness>brightnessLimit(ceiling) || !ready())return false;
         const Word next=exposureTicks(brightness,ceiling);
         if(next==period)return true;
         if(next<20 || next>ceiling || (pwm[CTL]&1) || (pwm[STA]&(EMPTY|FAULTS))!=EMPTY)
@@ -93,7 +94,7 @@ struct PwmBus : Bus {
         return true;
     }
     bool start(){
-        if(period<20 || period>80)return error("invalid PWM range");
+        if(period<20 || (period>80 && period!=EXTENDED_TICKS))return error("invalid PWM range");
         if(!Bus::ready())return error("unexpected pin modes");
         if((clock[CLKCTL]&(BUSY|ENABLE)) || pwm[CTL] || (pwm[DMAC]&bit(31)))
             return error("PWM already occupied");

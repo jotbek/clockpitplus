@@ -90,7 +90,7 @@ int run(PwmBus &bus){
 int main(int argc,char **argv){
     const auto period=pwmTicks(std::getenv("CLOCKPIT_PWM_BASE_US"));
     if(!period){
-        std::fputs("Invalid CLOCKPIT_PWM_BASE_US. Use 2, 3, 4, 6 or 8.\n",stderr);
+        std::fputs("Invalid CLOCKPIT_PWM_BASE_US. Use 2, 3, 4, 6, 8 or 16.\n",stderr);
         return 2;
     }
     const bool test=argc==2 && !std::strcmp(argv[1],"--probe");

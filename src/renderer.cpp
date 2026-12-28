@@ -228,7 +228,7 @@ Frame Renderer::render(Time::time_point now) {
     app.clockScene=cfg.id;
     g.unlock();
     outputBrightness=app.hardware_pwm?cfg.brightness:255;
-    if(!app.hardware_pwm && cfg.brightness!=255)
+    if(!app.hardware_pwm && cfg.brightness<255)
         for(auto &v:out.data)v=std::uint8_t((v*cfg.brightness+127)/255);
     return out;
 }

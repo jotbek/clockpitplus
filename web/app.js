@@ -178,6 +178,7 @@ const byId=id=>modules().find(item=>item.id===id);
 const current=()=>byId(state?.id);
 const nameOf=item=>item?.[language]||item?.id||'—';
 const pct=value=>Math.round(value*100/255)+'%';
+const brightnessMax=()=>state?.brightness_max===510?510:255;
 const showActive=()=>state?.studio_remaining>0;
 const playingName=()=>showActive()?'Pixel Studio':nameOf(current());
 const switchAvailable=()=>state?.classic_url==='/';
@@ -367,6 +368,7 @@ function sync() {
     label($(id),play?tr('Wznów','Resume'):tr('Wstrzymaj','Pause'));
   }
   $('rotation').value=String(state.rotation);
+  $('brightness').max=brightnessMax();
   for(const id of ['brightness','speed']) {
     if(!dragging.has(id)&&!waiting)$(id).value=state[id];
     displaySlider(id);
@@ -384,7 +386,13 @@ const dragging=new Set();
 function displaySlider(id) {
   const value=Number($(id).value);
   slider($(id));
-  if(id==='brightness')put('precise',pct(value));
+  if(id==='brightness'){
+    const level=pct(value),limit=pct(brightnessMax());
+    put('precise',level);
+    $('brightness').setAttribute('aria-valuetext',level+tr(' z ',' of ')+limit);
+    $('brightness').classList.toggle('boosted',value>255);
+    label($('precise'),tr('Ustaw jasność','Set brightness')+' · '+level+' / '+limit);
+  }
   else put('normal',num(value,2)+'×');
 }
 for (const id of ['brightness','speed']) {
@@ -417,13 +425,24 @@ $('random').onclick=()=>{
 };
 function selectModule(id){return send({id,slideshow:0})}
 $('precise').onclick=()=>{
-  const sample=canvas(),row=el('div',null,'row wrap'),input=el('input');
+  const max=brightnessMax(), sample=canvas(),row=el('div',null,'brightnessPresets'),input=el('input');
+  const meter=el('output'),limits=el('div',null,'row levelEntry');
+  limits.append(input,meter);
   sample.className='square';
-  input.type='number'; input.inputMode='numeric'; input.min=0; input.max=255; input.required=true;
+  input.type='number'; input.inputMode='numeric'; input.min=0; input.max=max; input.required=true;
   input.value=state.brightness;
-  label(input,tr('Jasność od 0 do 255','Brightness from 0 to 255'));
-  const preview=()=>drawRGB(sample,frame,Math.min(255,Math.max(0,Number(input.value))));
-  for(const value of [0,5,15,32,64,128,255])row.append(button(value,()=>{input.value=value;preview()}));
+  label(input,tr('Jasność od 0 do ','Brightness from 0 to ')+max);
+  const preview=()=>{
+    const level=Number(input.value);
+    meter.textContent=input.validity.valid?pct(level):'—';
+    for(const choice of row.children)pressed(choice,choice.value===input.value);
+    drawRGB(sample,frame,Math.min(max,Math.max(0,level)));
+  };
+  for(const value of [0,5,15,32,64,128,191,255,319,383,446,510].filter(v=>v<=max)){
+    const choice=button(pct(value),()=>{input.value=value;preview()});
+    choice.value=value;
+    row.append(choice);
+  }
   input.oninput=preview;
   preview();
   const apply=button(tr('Zastosuj','Apply'),()=>{
@@ -432,7 +451,10 @@ $('precise').onclick=()=>{
     send({brightness:Number(input.value)}).then(sync);
   },'primary');
   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();apply.click()}};
-  modal(tr('Jasność','Brightness')+' · 0–255',sample,input,row,apply);
+  const tip=el('p',tr('Powyżej 100% diody świecą dłużej i rośnie pobór prądu. Podgląd pokazuje kolory do 100%.',
+    'Above 100%, LEDs stay on longer and draw more power. The preview tops out at 100%.'));
+  tip.hidden=max<=255;
+  modal(tr('Jasność','Brightness')+' · 0–'+max,sample,limits,row,tip,apply);
 };
 
 // Preserve the original RGB sample. The fixed curve keeps low brightness levels legible.
@@ -446,7 +468,7 @@ function drawRGB(target,bytes,brightness=255) {
   const ctx=target.getContext('2d');
   if(!bytes){ctx.clearRect(0,0,64,64);return}
   const img=ctx.createImageData(64,64);
-  const factor=Math.pow(brightness/255,.38);
+  const factor=Math.pow(Math.min(255,brightness)/255,.38);
   for(let i=0,k=0;i<12288;i+=3,k+=4) {
     img.data[k]=bytes[i]*factor;
     img.data[k+1]=bytes[i+1]*factor;
@@ -605,7 +627,7 @@ function thumbnail(id) {
 }
 function validScene(s) {
   return s&&typeof s.name==='string'&&s.name.trim()&&s.name.length<=32&&byId(s.id)&&
-    Number.isInteger(s.brightness)&&s.brightness>=0&&s.brightness<=255&&typeof s.overlay==='boolean'&&
+    Number.isInteger(s.brightness)&&s.brightness>=0&&s.brightness<=510&&typeof s.overlay==='boolean'&&
     Number.isFinite(s.speed)&&s.speed>=.25&&s.speed<=3&&
     (s.clock===undefined||validClock(s.clock));
 }
@@ -620,7 +642,12 @@ function sceneData({id,brightness,speed,overlay,clock}){
   return {id,brightness,speed,overlay,...(clock?{clock:{...clock}}:{})};
 }
 function describe(s) {return [nameOf(byId(s.id)),pct(s.brightness),num(s.speed,2)+'×',s.overlay?tr('Zegar','Clock'):''].filter(Boolean).join(' · ')}
-function applyScene(s) {send({...sceneData(s),slideshow:0})}
+function supportsLevel(s) {
+  if(s.brightness<=brightnessMax())return true;
+  toast(tr('To urządzenie obsługuje maksymalnie 100%.','This device supports up to 100% brightness.'));
+  return false;
+}
+function applyScene(s) {if(supportsLevel(s))send({...sceneData(s),slideshow:0})}
 function highlight() {
   for(const node of all('[data-module]')) {
     const active=state?.id===node.dataset.module&&!showActive();
@@ -917,7 +944,7 @@ function renderStats() {
   group('matrix','Wyświetlacz','Display',[
     [tr('Sterownik','Driver'),stats.driver],
     [tr('Moduł','Module'),playingName()],
-    [tr('Jasność','Brightness'),pct(state.brightness)+' · '+state.brightness+'/255'],
+    [tr('Jasność','Brightness'),pct(state.brightness)+' · '+state.brightness+'/'+brightnessMax()],
     [tr('Klatki','Frames'),num(stats.frames,0)],
     [tr('Pominięte','Skipped'),num(stats.skipped,0)],
     [tr('Błędy skanowania','Scan errors'),num(stats.scan_errors,0)]
@@ -976,6 +1003,7 @@ $('configFile').onchange=async e=>{
     const data=JSON.parse(await file.text());
     if(!validBackup(data))throw Error();
     const settings=settingsData(data.settings);
+    if(!supportsLevel(settings))return;
     const apply=button(tr('Zastąp ustawienia','Replace settings'),async()=>{
       apply.disabled=true;
       closeModal();

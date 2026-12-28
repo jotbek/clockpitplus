@@ -1,5 +1,6 @@
 #pragma once
 #include "hub75_gpio.hpp"
+#include "brightness.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -10,12 +11,6 @@ constexpr int SIDE=64, ROWS=32, PLANES=2;
 constexpr int PEAK=80;  // Upper bound on simultaneous colour channels in both halves.
 constexpr int PARTS=(6*SIDE+PEAK-1)/PEAK;
 using Pixels=std::array<std::uint8_t, SIDE*SIDE*3>;
-
-// Each worker has a local ceiling. Use a short OE window to dim the whole
-// panel before reducing individual RGB levels. Keep at least 2 us per pulse.
-constexpr int exposureTicks(int brightness,int ceiling){
-    return std::max(20,(brightness*ceiling+254)/255);
-}
 
 struct Row {
     Word mask[PARTS][SIDE]{};
@@ -54,12 +49,13 @@ struct Encoder {
     void encode(const Pixels &pixels, int timestamp, Frame &f, int brightness=255,int ceiling=20) {
         f=Frame{};
         f.timestamp=timestamp;
+        brightness=std::clamp(brightness,0,brightnessLimit(ceiling));
         f.brightness=brightness;
         if(!brightness)return;
         if(brightness!=lastBrightness || ceiling!=lastCeiling) {
             // Apply the residual gain after the colour curve, with another
             // eight fractional bits. No rounding of dim RGB values to bytes.
-            const double gain=double(brightness*ceiling)/(255*exposureTicks(brightness,ceiling));
+            const double gain=double(brightness*referenceTicks(ceiling))/(255*exposureTicks(brightness,ceiling));
             for(unsigned i=0;i<256;++i)
                 weighted[i]=unsigned(std::lround(256*curve[i]*gain));
             lastBrightness=brightness;
@@ -89,7 +85,7 @@ struct Encoder {
 
 // Validate the packed masks without touching GPIO, including split rows.
 inline bool valid(const Frame &f) {
-    if(f.brightness<0 || f.brightness>255 || (!f.brightness && f.pulses))return false;
+    if(f.brightness<0 || f.brightness>MAX_BRIGHTNESS || (!f.brightness && f.pulses))return false;
     int pulses=0,peak=0;
     for (auto &plane:f.rows) for (auto &row:plane) {
         if (row.count<0 || row.count>SIDE*6) return false;
