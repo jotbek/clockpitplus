@@ -8,6 +8,17 @@ A 64×64 RGB matrix clock with 29 interactive scenes and a phone remote. The C++
 
 ## Design your clock
 
+Choose **Gallery → Clock**, then **Control → Clock face**. Tap a thumbnail to preview the time and date from the Pi. **Apply** saves the selection. The sweep hand and seconds indicators follow local time at any animation speed. Pause freezes the entire display.
+
+![Horizon, Orbit and Metro at the same moment, including a minute change](docs/clock-faces.gif)
+
+- **Horizon** shows hours and minutes above a moving lake. The sun, crescent moon and color palette follow a stylized 24-hour cycle. A thin seconds track runs across the bottom.
+- **Orbit** pairs a sweeping analog dial with day, date and a 24-hour digital readout.
+- **Metro** stacks large white and lime numerals beside a calendar and seconds dial.
+- **Classic** keeps the original staggered digits, seconds border and editable layout. All four faces support **Star dial** and opacity adjustment.
+
+### Animation overlays
+
 Open **Control → Clock style**. The editor previews your changes on the current animation. The Pi renders the draft with the same code it uses for the LEDs. **Apply** saves the style on the Pi. Close the dialog to discard the draft.
 
 <img src="docs/aurora-mobile.png" alt="Clockpit+ phone remote with a digital clock over the Northern lights scene" width="300"> <img src="docs/clock-style.png" alt="Clock editor with a draggable preview, position grid, fonts and opacity sliders" width="300">
@@ -16,7 +27,7 @@ Open **Control → Clock style**. The editor previews your changes on the curren
 - **Position** works by dragging the clock in the preview, tapping a point in the nine-position grid, or using the arrow keys with the preview focused. Choosing a position switches to manual layout. The editor uses the logical screen before panel rotation.
 - **Font** offers Pixel, Mono and Digital. **Size** offers Auto and four fixed sizes from S through XL.
 - **Opacity** fades the whole clock. **Backdrop** dims the animation behind the digits independently. Set Backdrop to 0% for a clear background.
-- **Show clock over animations** controls the overlay. The standalone Clock uses the same style and keeps its seconds track. Device pages and temporary Studio clips use their own layouts.
+- **Show clock over animations** controls the overlay. Only Classic shares font, position and sizing with the overlay. Opacity applies to all faces. Device pages and temporary Studio clips use their own layouts.
 
 Use **Reset → Apply** to restore the original style. Saved scenes and configuration backups include the clock style. Older backups still load.
 
@@ -133,6 +144,8 @@ Tests cover the scene catalog, reference frames for Tunnel, all clock fonts and 
 For an optional browser check, run a separate simulator without a settings file. With Playwright and Chromium installed, run `node tests/studio.cjs` in another terminal. It generates an image and a silent video in memory, then checks local saving, reloading and transfer. It changes the simulator's active scene. Use `CLOCKPIT_TEST_PORT` for a non-default port.
 
 Run `node tests/youtube.cjs` against the same simulator to test links, search, cancellation, cropping and transfer. This test substitutes a local canvas for the sharing picker and intercepts external requests. Run `node tests/buttons.cjs` to check every effect button in English and Polish on narrow screens.
+
+Run `node tests/faces.cjs` to check all four clock previews, saving, canceling, and compatibility with earlier clock settings.
 
 ## Wire the matrix
 

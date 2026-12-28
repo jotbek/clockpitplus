@@ -316,11 +316,12 @@ class SimulatorAPI(unittest.TestCase):
                 self.assertEqual(initial["id"], "rainbow")
                 self.assertEqual(initial["brightness"], 39)
                 self.assertEqual(initial["clock"]["layout"], "auto")
+                self.assertEqual(initial["clock"]["face"], "horizon")
                 self.assertFalse(initial["overlay"])
                 base = self.wait_frame(any, "initial scene")
                 saved = path.read_bytes()
                 style = dict(layout="stacked", font="segment", size=2, x=100,
-                             y=0, opacity=73, backdrop=42)
+                             y=0, opacity=73, backdrop=42, face="horizon")
                 preview = self.request("/api/clock-preview", style)
                 self.assertEqual(len(preview), len(BLACK))
                 self.assertNotEqual(preview, base)
@@ -330,7 +331,8 @@ class SimulatorAPI(unittest.TestCase):
                 self.assertEqual(self.state()["clock"], initial["clock"])
                 for bad in (None, {}, {"size": 5}, {"size": True}, {"x": -1},
                             {"y": 101}, {"opacity": 50.5}, {"backdrop": -1},
-                            {"layout": "cut"}, {"font": "missing"}, {"typo": 0}):
+                            {"layout": "cut"}, {"font": "missing"}, {"face": "other"},
+                            {"face": True}, {"typo": 0}):
                     self.request("/api/set", {"clock": bad, "brightness": 77}, 400)
                     self.request("/api/clock-preview", json.dumps(bad).encode(), 400)
                 self.assertEqual(path.read_bytes(), saved)
@@ -351,6 +353,17 @@ class SimulatorAPI(unittest.TestCase):
                 self.wait_frame(lambda frame: frame == BLACK, "fully transparent clock")
                 self.change(clock={"opacity": 100})
                 self.wait_frame(any, "visible standalone clock")
+                faces = set()
+                for face in ("horizon", "orbit", "classic", "metro"):
+                    previous = path.read_bytes()
+                    preview = self.request("/api/clock-preview", {"face": face})
+                    self.assertEqual(path.read_bytes(), previous)
+                    self.change(clock={"face": face})
+                    self.wait_frame(lambda rgb: rgb == preview, "face preview matches paused panel")
+                    faces.add(preview)
+                self.assertEqual(len(faces), 4)
+            with self.simulator(directory):
+                self.assertEqual(self.state()["clock"], {**style, "opacity": 100, "face": "metro"})
 
     def test_failed_save_keeps_playback_until_retry(self):
         with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:

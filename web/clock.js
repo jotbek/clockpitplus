@@ -3,7 +3,7 @@
 // Drafts stay in this dialog. The Pi renders previews on a copy of the scene
 // with its own fonts and blending rules. Only Apply writes to the device.
 (()=>{
-  const defaults={layout:'auto',font:'pixel',size:0,opacity:100,backdrop:100,x:50,y:50};
+  const defaults={layout:'auto',font:'pixel',size:0,opacity:100,backdrop:100,x:50,y:50,face:'horizon'};
   const t=(en,pl)=>language==='en'?en:pl;
   const clamp=v=>Math.max(0,Math.min(100,Math.round(v)));
   const edit=$('editClock');
@@ -14,6 +14,13 @@
     const controls=[],placements=[],ranges=[];
     let active=true,timer=0,busy=false,dirty=false,revision=0,liveBounds=null,drag=null;
     const alone=state.id==='clock'||current()?.group==='device';
+    const modern=()=>alone&&draft.face!=='classic';
+    const faces=[
+      ['horizon','Horizon',t('A lake at sunrise, daylight, sunset and night. The bottom track follows the seconds.','Jezioro od świtu po noc. Dolny pasek odmierza sekundy.')],
+      ['orbit','Orbit',t('A sweep hand, a date window and a 24-hour readout.','Płynny sekundnik, datownik i cyfrowa godzina.')],
+      ['metro','Metro',t('Large stacked digits with a small seconds dial.','Duże cyfry w dwóch wierszach i mała tarcza sekund.')],
+      ['classic','Classic',t('Pixel clock with a choice of fonts and layouts.','Zegar pikselowy z wyborem kroju i układu.')]
+    ];
     const stage=el('div',null,'clockStage'),screen=canvas(),outline=el('span',null,'clockBounds');
     screen.id='clockPreview';
     screen.tabIndex=0;
@@ -32,8 +39,33 @@
     message.hidden=true;
     const sample=el('div',null,'clockSample');
     note.append(heading,grid,hint);
-    sample.append(stage,note);
+    const about=el('div',null,'faceAbout'),faceTitle=el('strong'),faceHint=el('p');
+    about.append(faceTitle,faceHint);
+    sample.append(stage,note,about);
     box.append(sample,message);
+    const choices=[];
+    if(alone){
+      const strip=el('div',null,'facePicker');
+      strip.setAttribute('role','group');
+      strip.setAttribute('aria-label',t('Clock face','Tarcza zegara'));
+      for(const [id,title] of faces){
+        const b=button(null,()=>{draft.face=id;update()},'faceChoice'),mini=canvas();
+        b.dataset.face=id;
+        mini.setAttribute('aria-hidden','true');
+        b.append(mini,el('span',title));strip.append(b);
+        choices.push({id,b,mini});
+      }
+      box.append(strip);
+    }
+    async function drawFaces(){
+      for(const {id,mini} of choices){
+        if(!active||!box.isConnected)return;
+        try {
+          const {bytes}=await request('clock-preview',{...draft,face:id,opacity:100},true);
+          if(active)drawRGB(mini,bytes);
+        }catch{ /* The label is still usable if a thumbnail is delayed. */ }
+      }
+    }
     const guides=[
       [t('Top left','Góra po lewej'),t('Top center','U góry'),t('Top right','Góra po prawej')],
       [t('Middle left','Po lewej'),t('Center','Środek'),t('Middle right','Po prawej')],
@@ -89,13 +121,17 @@
       if(ok && active){closeModal();nextFrame(0);toast(t('Clock style saved','Zapisano styl zegara'))}
       else if(active){saveButton.disabled=false;message.hidden=false;message.textContent=t('Could not save. Try again.','Nie udało się zapisać. Spróbuj ponownie.')}
     },'primary','check');
-    const reset=button(t('Reset','Przywróć'),()=>{Object.assign(draft,defaults);update()},'subtle','undo');
+    const reset=button(t('Reset','Przywróć'),()=>{
+      if(modern())Object.assign(draft,{face:defaults.face,opacity:100});
+      else Object.assign(draft,defaults,{face:draft.face});
+      update();
+    },'subtle','undo');
     const actions=el('div',null,'clockFooter');
     actions.append(reset,saveButton);box.append(actions);
     function showBounds(bounds) {
       const [x,y,w,h]=bounds;
       Object.assign(outline.style,{left:x/64*100+'%',top:y/64*100+'%',width:w/64*100+'%',height:h/64*100+'%'});
-      outline.hidden=draft.layout==='auto';
+      outline.hidden=modern()||draft.layout==='auto';
     }
     async function renderDraft(){
       if(!active||!dialog.open||busy||!box.isConnected)return;
@@ -112,10 +148,19 @@
         message.hidden=false;
       }finally{
         busy=false;
-        if(active && box.isConnected)timer=setTimeout(renderDraft,dirty?50:1200);
+        if(active && box.isConnected)timer=setTimeout(renderDraft,dirty?50:modern()&&!document.hidden?190:1200);
       }
     }
     function update(){
+      const fixed=modern();
+      about.hidden=!fixed;note.hidden=fixed;
+      box.classList.toggle('faceMode',fixed);
+      for(const field of box.querySelectorAll('.clockField'))field.hidden=fixed;
+      for(const {id,b} of choices)pressed(b,draft.face===id);
+      const selected=faces.find(([id])=>id===draft.face)||faces[0];
+      faceTitle.textContent=selected[1];faceHint.textContent=selected[2];
+      screen.tabIndex=fixed?-1:0;
+      label(screen,fixed?selected[1]:t('Drag to position the time or use the arrow keys','Przeciągnij zegar lub użyj strzałek'));
       for(const {key,value,b} of controls)pressed(b,draft[key]===value);
       for(const {key,r,out} of ranges){
         r.value=draft[key];slider(r);
@@ -124,7 +169,7 @@
       for(const {b,x,y} of placements)pressed(b,draft.layout!=='auto'&&draft.x===x&&draft.y===y);
       hint.textContent=draft.layout==='auto'?hintText:
         'X '+draft.x+'% · Y '+draft.y+'%';
-      if(draft.layout==='auto')outline.hidden=true;
+      if(fixed||draft.layout==='auto')outline.hidden=true;
       revision++;dirty=true;
       clearTimeout(timer);
       if(!busy)timer=setTimeout(renderDraft,40);
@@ -149,7 +194,7 @@
       move(axis(x,drag.dx,drag.w),axis(y,drag.dy,drag.h));
     }
     screen.onpointerdown=e=>{
-      if(!e.isPrimary||e.button!==0)return;
+      if(modern()||!e.isPrimary||e.button!==0)return;
       const [x,y]=point(e);
       let [left,top,w,h]=liveBounds||[12,24,40,16];
       const manual=draft.layout!=='auto';
@@ -166,6 +211,7 @@
     screen.onpointerup=e=>{dragTo(e);drag=null};
     screen.onpointercancel=screen.onlostpointercapture=()=>{drag=null};
     screen.onkeydown=e=>{
+      if(modern())return;
       const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
       if(!delta)return;
       e.preventDefault();e.stopPropagation();
@@ -176,8 +222,9 @@
       active=false;clearTimeout(timer);dialog.classList.remove('clockDialog');
     },{once:true});
     dialog.classList.add('clockDialog');
-    modal(t('Clock style','Styl zegara'),box);
+    modal(alone?t('Clock face','Tarcza zegara'):t('Clock style','Styl zegara'),box);
     dialog.scrollTop=0;
     update();
+    drawFaces();
   };
 })();

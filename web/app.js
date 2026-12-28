@@ -386,6 +386,12 @@ function sync() {
   syncEffect();
   pressed($('power'),state.power);
   pressed($('overlay'),state.overlay);
+  const solo=state.id==='clock';
+  $('overlay').hidden=solo;
+  $('currentFace').hidden=!solo;
+  const face=state.clock?.face||'horizon';
+  $('currentFace').querySelector('span').textContent=face[0].toUpperCase()+face.slice(1);
+  $('editClock').querySelector('span').textContent=solo?tr('Tarcza zegara','Clock face'):tr('Styl zegara','Clock style');
   pressed($('star'),favorites.has(state.id));
   const subtitle=['64 × 64',state.paused?tr('Pauza','Paused'):num(state.stats?.fps)+' FPS'];
   put('subtitle',subtitle.join(' · '));
@@ -660,7 +666,8 @@ function validScene(s) {
 }
 function validClock(c) {
   const keys=['layout','font','size','opacity','backdrop','x','y'];
-  return c && typeof c==='object' && Object.keys(c).length===keys.length &&
+  return c && typeof c==='object' && Object.keys(c).every(k=>keys.includes(k)||k==='face') &&
+    (c.face===undefined||['horizon','orbit','metro','classic'].includes(c.face)) &&
     ['auto','inline','stacked'].includes(c.layout) && ['pixel','mono','segment'].includes(c.font) &&
     Number.isInteger(c.size) && c.size>=0 && c.size<=4 &&
     keys.slice(3).every(k=>Number.isInteger(c[k])&&c[k]>=0&&c[k]<=100);

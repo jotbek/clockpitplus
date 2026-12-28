@@ -218,6 +218,7 @@ void make_thumbs(App& a) {
     for(auto &m:modules) {
         Frame f; Input in;in.id=m.id;in.reset=true;in.ms=2700;
         in.local.tm_hour=14;in.local.tm_min=38;in.local.tm_sec=20;
+        in.local.tm_wday=1;in.local.tm_mday=28;in.local.tm_mon=11;
         if(in.id=="networkaddress")in.ms=2600;
         if(in.id=="maze")in.ms=17500;
         if(in.id=="bounce")in.ms=3350;
@@ -280,7 +281,15 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
         if(treePWM)in.stable_channel=hub75::stableChannel(cfg.brightness,pwmCeiling);
         // A paused tree can change exposure without advancing the clock or motion.
         if(relight && cfg.paused && !reset)in.local=localTime;
-        else {auto t=std::time(nullptr);localtime_r(&t,&in.local);}
+        else {
+            // Read the calendar and the subsecond hand from the same
+            // wall clock instant, independent of the animation speed.
+            const auto instant=system_clock::now();
+            const auto whole=floor<seconds>(instant);
+            const auto wall=system_clock::to_time_t(whole);
+            localtime_r(&wall,&in.local);
+            localMillis=int(duration_cast<milliseconds>(instant-whole).count());
+        }
         in.boost_ms=effect;
         scene(raw,in,metrics,stats,app.url);
         if(effect>=0)reaction(raw,in);
@@ -297,7 +306,7 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
         }
     }
     else if(cfg.id=="clock" || (cfg.overlay && cfg.id!="telemetry" && cfg.id!="networkaddress"))
-        drawClock(out,localTime,cfg.id,cfg.clock,true);
+        drawClock(out,localTime,cfg.id,cfg.clock,true,localMillis);
     out=rotate(out,cfg.rotation);
     if(!cfg.power)out.clear();
     g.lock();
@@ -305,6 +314,7 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     app.preview=out;
     app.clockBackground=raw;
     app.clockTime=localTime;
+    app.clockMillis=localMillis;
     app.clockScene=cfg.id;
     g.unlock();
     outputBrightness=app.hardware_pwm?cfg.brightness:255;

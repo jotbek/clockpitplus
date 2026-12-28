@@ -83,6 +83,7 @@ struct App {
     Frame preview;
     Frame clockBackground;
     std::tm clockTime{};
+    int clockMillis=0;
     std::string clockScene;
     std::shared_ptr<const Clip> clip;
     std::map<std::string,std::string> thumbs;
@@ -101,6 +102,7 @@ struct Renderer {
     App& app;
     Frame raw;
     std::tm localTime{};
+    int localMillis=0;
     int outputBrightness=255;
     unsigned generation=0,trigger=0;
     double elapsed=0,activated=-1;

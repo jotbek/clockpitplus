@@ -34,10 +34,12 @@ J parse(const std::string &body){
 }
 J clockConfig(const ClockStyle& c){
     return {{"layout",c.layout},{"font",c.font},{"size",c.size},{"opacity",c.opacity},
-            {"backdrop",c.backdrop},{"x",c.x},{"y",c.y}};
+            {"backdrop",c.backdrop},{"x",c.x},{"y",c.y},{"face",c.face}};
 }
 ClockStyle clockChange(ClockStyle c,const J& j){
-    keys(j,{"layout","font","size","opacity","backdrop","x","y"});
+    keys(j,{"layout","font","size","opacity","backdrop","x","y","face"});
+    if(j.contains("face"))c.face=j.at("face").get<std::string>();
+    check(c.face=="horizon" || c.face=="orbit" || c.face=="metro" || c.face=="classic");
     if(j.contains("layout"))c.layout=j.at("layout").get<std::string>();
     if(j.contains("font"))c.font=j.at("font").get<std::string>();
     check(c.layout=="auto" || c.layout=="inline" || c.layout=="stacked");
@@ -293,10 +295,12 @@ void serve(App& a,int port,const std::string& state_file) {
             auto cfg=a.settings.clock;
             auto background=a.clockBackground;
             const auto time=a.clockTime;
+            const int millis=a.clockMillis;
             auto scene=a.clockScene;
             g.unlock();
+            const bool standalone=scene=="clock";
             if(scene.empty() || scene=="telemetry" || scene=="networkaddress")scene="clock";
-            auto b=drawClock(background,time,scene,clockChange(cfg,draft));
+            auto b=drawClock(background,time,scene,clockChange(cfg,draft),standalone,millis);
             r.set_header("X-Clock-Bounds",std::to_string(b.x)+","+std::to_string(b.y)+","+
                          std::to_string(b.w)+","+std::to_string(b.h));
             r.set_content(rgb_bytes(background),"application/octet-stream");

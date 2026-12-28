@@ -93,7 +93,7 @@ One pending clip and one active clip can coexist. Each uses at most 3.52 MiB for
 
 ### Clock style API
 
-Set `overlay` to show the clock on animations. The standalone Clock uses the same style, independently of the overlay switch. Device pages and temporary Studio clips keep their own layout. Send a partial `clock` object to `api/set` to update selected properties. For example, this places a digital clock near the top right.
+Set `overlay` to show the clock on animations. The standalone Clock uses `clock.face` independently of the overlay switch. Only Classic shares the overlay's font, size and layout. Opacity applies to all faces. Device pages and temporary Studio clips keep their own layout. Send a partial `clock` object to `api/set` to update selected properties. For example, this places a digital clock near the top right.
 
 ```json
 {
@@ -109,6 +109,7 @@ For `api/clock-preview`, send just the inner object. A preview never changes the
 
 | Property | Allowed values |
 | --- | --- |
+| `face` | `horizon` (default), `orbit`, `metro`, `classic`. Only used by the standalone Clock. |
 | `font` | `pixel`, `mono`, `segment` |
 | `layout` | `auto` uses each scene's composition, `inline` shows HH:MM and `stacked` places minutes below hours |
 | `size` | Integer 0 for automatic sizing or 1–4 for S through XL |

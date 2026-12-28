@@ -69,8 +69,15 @@ bool cornerScene(const std::string& id){
 }
 }
 
-ClockBounds drawClock(Frame& f,const std::tm& time,const std::string& id,const ClockStyle& style,bool keepBackground){
+ClockBounds drawClock(Frame& f,const std::tm& time,const std::string& id,const ClockStyle& style,bool keepBackground,int millis){
     const bool alone=id=="clock",autoPlace=style.layout=="auto";
+    if(alone && style.face!="classic"){
+        if(!keepBackground)f.clear();
+        standalone(f,time,millis,style.face);
+        if(style.opacity<100)
+            for(auto& c:f.data)c=std::uint8_t((c*style.opacity+50)/100);
+        return {0,0,side,side};
+    }
     const bool split=autoPlace && cornerScene(id);
     const int size=style.size?style.size:(alone && style.layout!="inline"?4:split?2:3);
     const Font d=dimensions(style.font,std::clamp(size,1,4));

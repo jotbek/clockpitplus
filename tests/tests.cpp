@@ -445,6 +445,38 @@ void clock_styles() {
     check(same(transparent.get(6,22),original.get(6,22)),"transparent backdrop");
 }
 
+void standalone_clocks(){
+    ClockStyle style;
+    std::tm time{};
+    time.tm_hour=23;time.tm_min=59;time.tm_sec=59;
+    time.tm_mon=11;time.tm_mday=31;time.tm_wday=4;
+    std::set<std::uint32_t> faces;
+    Frame animation;
+    animation.clear({140,80,40});
+    drawClock(animation,time,"tunnel",style);
+    hub75::Encoder encoder;
+    hub75::Frame packed;
+    for(auto name:{"horizon","orbit","metro","classic"}){
+        style.face=name;
+        Frame face,sub,midnight;
+        drawClock(face,time,"clock",style,false,123);
+        drawClock(sub,time,"clock",style,false,875);
+        check(lit(face)>150 && faces.insert(checksum(face)).second,"distinct clock faces");
+        if(style.face!="classic")check(face.data!=sub.data,"continuous seconds indicator");
+        std::tm day{};day.tm_wday=5;day.tm_mday=1;
+        drawClock(midnight,day,"clock",style);
+        check(lit(midnight)>150 && face.data!=midnight.data,"clock rolls over at midnight");
+        for(int level:{39,255,510}){
+            encoder.encode(face.data,0,packed,level,160);
+            check(hub75::valid(packed)&&packed.peak<=80&&packed.pulses>0,"safe clock mask");
+        }
+        Frame layer;
+        layer.clear({140,80,40});
+        drawClock(layer,time,"tunnel",style);
+        check(layer.data==animation.data,"standalone face leaves animation overlay unchanged");
+    }
+}
+
 void telemetry() {
     App app;
     Renderer renderer(app);
@@ -811,6 +843,7 @@ int self_test() {
         flights();
         controls();
         clock_styles();
+        standalone_clocks();
         studio();
         festive();
         new_scenes();

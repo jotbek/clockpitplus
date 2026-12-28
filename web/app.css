@@ -389,6 +389,22 @@ dialog::backdrop {background:#06090dc9;backdrop-filter:blur(4px)}
 
 /* Clock layout editor. The preview uses logical pixels before panel rotation. */
 .clockActions {column-gap:5px}
+#currentFace {color:var(--sub);font-size:14px;gap:8px;font-weight:550}
+#currentFace svg {width:17px;height:17px;color:var(--accent)}
+.faceMode #clockPreview {cursor:default;touch-action:pan-y}
+.faceAbout {max-width:152px;line-height:1.45}
+.faceAbout strong {font-size:18px;letter-spacing:-.03em}
+.faceAbout p {margin-top:5px;font-size:13px;color:var(--sub)}
+.facePicker {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:4px}
+.faceChoice {display:flex;flex-direction:column;gap:6px;padding:7px 5px 6px;border-radius:12px;
+  background:var(--bg);color:var(--sub);font-size:12px;min-width:0;border:1px solid var(--line)}
+.faceChoice canvas {width:min(100%,65px);aspect-ratio:1;border-radius:6px;background:#020407;image-rendering:pixelated}
+.faceChoice[aria-pressed=true] {border-color:var(--accent);color:var(--accent);background:var(--tint)}
+@media(max-width:380px){
+  .facePicker {gap:4px}
+  .faceChoice {font-size:11px;padding-inline:3px}
+  .faceAbout p {font-size:12px}
+}
 #editClock {flex:none;white-space:nowrap;padding:0 10px;gap:6px;min-height:40px;font-size:13px}
 #editClock svg {width:16px;height:16px}
 .clockDialog {width:min(450px,calc(100% - 20px));max-height:94dvh;padding:14px 18px 16px}
