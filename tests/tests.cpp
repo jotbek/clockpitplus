@@ -653,6 +653,32 @@ void fault_handling() {
     latch.missLatch=true;
     check(latchGuard.refresh<timing>(latch,packed,stop,fault,now+1s)==Result::locked &&
           latch.enables==2,"repeated latch faults lock output");
+    // A read immediately after clearing LAT may still return its old level.
+    // The full settling time must follow that read, with OE inactive.
+    struct DelayedClear : TestBus {
+        int lag=1;
+        mutable int pending=0;
+        void clear(hub75::Word mask){
+            if((mask&pins&hub75::LAT)!=0)pending=lag;
+            TestBus::clear(mask);
+        }
+        hub75::Word level()const{
+            if(pending>0){--pending;return pins|hub75::LAT;}
+            return TestBus::level();
+        }
+    };
+    DelayedClear posted;
+    posted.mismatch=0;
+    check(hub75::ScanGuard{}.refresh<timing>(posted,packed,stop,fault,now)==Result::displayed &&
+          posted.enables==2 && posted.latches==2 && !posted.pending,
+          "drain the falling LAT write before timing the settled low sample");
+    DelayedClear high;
+    high.mismatch=0;
+    high.lag=2;
+    check(hub75::ScanGuard{}.refresh<timing>(high,packed,stop,fault,now)==Result::locked &&
+          high.enables==0 && high.latches==1 && high.pins==hub75::OE &&
+          std::string(fault.phase)=="enable-check" && (fault.expected^fault.actual)==hub75::LAT,
+          "a high LAT after settling still locks before exposure");
     for(bool badMode : {false,true}){
         TestBus fake; fake.badMode=badMode; fake.stuck=!badMode;
         check(hub75::ScanGuard{}.refresh<timing>(fake,packed,stop,fault,now)==Result::locked,

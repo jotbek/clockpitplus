@@ -75,6 +75,9 @@ bool scan(Port &b, const Frame &f, const volatile std::sig_atomic_t &quitting, S
                     return false;
                 }
                 b.clear(LAT);
+                // Drain the falling edge too. The full low interval starts
+                // after this read. Only the settled sample can permit OE.
+                (void)b.level();
                 delay_ns(1200);
                 if (Word actual=b.level();actual!=(addr|OE)) {
                     b.blank();

@@ -157,7 +157,9 @@ When a scan takes more than two seconds to acknowledge, **Control** reports a de
 
 ### Shift timing
 
-The Zero 2 W hardware PWM scanner uses `CLOCKPIT_PWM_SHIFT=readback` by default. It reads the GPIO levels to pace the shift register. It checks the data, address, latch, clock and inactive OE before the rising clock edge and again during the high phase. The latch timing, hardware OE timer, 80-channel limit and minimum 11 ms scan interval stay the same. A dense image can now refresh more often, so check the actual load when raising brightness. **Telemetry** shows complete scans per second separately from animation FPS.
+The Zero 2 W hardware PWM scanner uses `CLOCKPIT_PWM_SHIFT=readback` by default. It reads the GPIO levels to pace the shift register. It checks the data, address, latch, clock and inactive OE before the rising clock edge and again during the high phase. Both modes read back each latch edge before timing the high and low intervals. After clearing LAT (GPIO 21) the scanner waits another 1.2 µs and checks the whole bus before enabling the row. If LAT is still high at that check, output locks blank. The hardware OE timer, 80-channel limit and minimum 11 ms scan interval stay the same. A dense image can now refresh more often, so check the actual load when raising brightness. **Telemetry** shows complete scans per second separately from animation FPS.
+
+On a Zero 2 W, compiling the HTTP service alongside a running display can put pressure on memory. For uninterrupted playback, compile on a separate machine with matching headers and an ARM toolchain. Link and test the staged build before replacing the running program.
 
 If a different panel or cable needs longer setup time, select the slower shift clock in a separate drop-in. This preserves the local brightness profile.
 
