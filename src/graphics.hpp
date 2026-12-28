@@ -1,4 +1,5 @@
 #pragma once
+#include "tank.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -70,6 +71,7 @@ struct Input {
     bool reset=false;
     int boost_ms=-1;
     int stable_channel=0;
+    tank::Event encounter=tank::Event::Shark;
 };
 void effects(Frame&,const Input&);
 void motion(Frame&,const Input&);

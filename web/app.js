@@ -3,6 +3,10 @@
 const $=id=>document.getElementById(id);
 const all=selector=>Array.from(document.querySelectorAll(selector));
 const paths={
+  shell:'M2 14q10 3 20 0l-5 6H7ZM2 14Q4 1 12 3q8-2 10 11M7 6l1 3m9-3-1 3M12 3v3m-3 6a3 3 0 1 0 6 0 3 3 0 1 0-6 0Z',
+  fish:'M6 14q9-10 16 0-7 10-16 0Zm0 0-4-4v8ZM16 13h.5M10 5h.3M15 2h.3M4 3l2 2',
+  jelly:'M4 12V9a8 7 0 0 1 16 0v3q-2 3-4 0-2 3-4 0-2 3-4 0-2 3-4 0ZM8 8q1-2 3-2M6 16q2 2 0 4m4-4q-2 3 0 6m4-6q2 3 0 6m4-6q-2 2 0 4',
+  turtle:'M2 14q0-9 8-9 7 0 8 9Z M17 11q3-5 5-1 1 4-4 4M6 14l-2 4h3l3-4m2 0 3 4h3l-2-4M7 6l2 4h3l2-4M9 10l-2 4m5-4 2 4',
   video:'M3 8a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Zm7 1 5 3-5 3Z',
   external:'M14 4h6v6m0-6L10 14m0-9H5v14h14v-5',
   thermo:'M14 13.5V5a3 3 0 0 0-6 0v8.5a5 5 0 1 0 6 0ZM11 9v8m0-1.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 1 0 0-3ZM17 5h3m-3 4h2',
@@ -357,12 +361,20 @@ function syncEffect(){
   const module=current(),effect=module?.effect,node=$('effect'),bar=$('effectTime');
   node.hidden=!module?.action||showActive()||!!state?.game?.active;
   node.disabled=!online||state.paused||!state.power||!state.brightness;
+  const reef=$('reefVisits');
+  reef.hidden=node.hidden||state.id!=='clockwork';
+  let active=node;
+  for(const visit of reef.children){
+    visit.disabled=node.disabled;
+    if(!reef.hidden&&visit.dataset.visit===state.aquarium_event)active=visit;
+  }
+  if(bar.parentElement!==active)active.append(bar);
   for(const a of bar.getAnimations?.()||[])a.cancel();
   if(node.hidden)return;
   const name=effect?.[language]||module.action;
   const remaining=Math.max(0,state.effect_remaining_ms||0);
   node.querySelector('span').textContent=name;
-  label(node,name+(remaining&&!node.disabled?tr(' · Powtórz',' · Replay'):''));
+  label(node,name+(active===node&&remaining&&!node.disabled?tr(' · Powtórz',' · Replay'):''));
   bar.hidden=!remaining||!effect;
   if(bar.hidden)return;
   const fraction=Math.min(1,remaining/effect.ms);
@@ -465,6 +477,7 @@ $('power').onclick=()=>send({power:!state.power});
 $('pause').onclick=()=>send(state.power?{paused:!state.paused}:{power:true,paused:false});
 $('overlay').onclick=()=>send({overlay:!state.overlay});
 $('effect').onclick=()=>send({action:current().action});
+for(const b of $('reefVisits').children)b.onclick=()=>send({action:b.dataset.visit});
 function intervalLabel(value){return value?duration(value):tr('Wył.','Off')}
 function syncTimer(){
   const value=state.effect_overrides?.[state.id]??state.auto_effect??0;
@@ -482,6 +495,15 @@ $('autoEffect').onclick=()=>{
   const id=state.id,module=byId(id),name=nameOf(module);
   const labelText=module.effect[language]||module.action;
   const box=el('div',null,'timerEditor');
+  let mix=state.aquarium_mix!==false;
+  const reef=el('div',null,'clockOptions');
+  const varied=button(tr('Różne zdarzenia','All encounters'),()=>chooseMix(true),'clockOption');
+  const shark=button(tr('Tylko rekin','Shark only'),()=>chooseMix(false),'clockOption');
+  reef.id='reefTimer';reef.append(varied,shark);
+  function chooseMix(value){
+    mix=value;pressed(varied,mix);pressed(shark,!mix);
+  }
+  chooseMix(mix);
   const scope=el('div',null,'clockOptions'),presets=el('div',null,'timerPresets');
   const title=el('strong'),help=el('p'),error=el('p',null,'clockIssue');
   const caption=el('p',tr(
@@ -514,6 +536,7 @@ $('autoEffect').onclick=()=>{
       if(chosen===null)delete overrides[id];
       else overrides[id]=chosen;
       settings.effect_overrides=overrides;
+      if(id==='clockwork')settings.aquarium_mix=mix;
     }else settings.auto_effect=chosen;
     const ok=await send(settings);
     if(!box.isConnected)return;
@@ -545,14 +568,15 @@ $('autoEffect').onclick=()=>{
   function selectScope(perScene){
     sceneOnly=perScene;pressed(local,sceneOnly);pressed(global,!sceneOnly);
     inherit.hidden=!sceneOnly;
-    title.textContent=sceneOnly?name+' · '+labelText:tr('Domyślny odstęp efektów','Default effect interval');
+    reef.hidden=!sceneOnly||id!=='clockwork';
+    title.textContent=sceneOnly?(id==='clockwork'?name:name+' · '+labelText):tr('Domyślny odstęp efektów','Default effect interval');
     inherit.querySelector('span').textContent=tr('Użyj domyślnego','Use default')+' · '+intervalLabel(state.auto_effect);
     choose(sceneOnly?(state.effect_overrides?.[id]??null):state.auto_effect);
   }
   seconds.oninput=()=>{custom=true;chosen=seconds.valueAsNumber;show()};
   seconds.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();apply.click()}};
-  box.append(scope,title,presets,field,error,inherit,help,caption,apply);
-  selectScope(state.effect_overrides?.[id]!==undefined);
+  box.append(scope,title,reef,presets,field,error,inherit,help,caption,apply);
+  selectScope(id==='clockwork'||state.effect_overrides?.[id]!==undefined);
   modal(tr('Autoefekt','Auto effect'),box);
   $('modal').scrollTop=0;
 };
@@ -1176,10 +1200,11 @@ $('exportStats').onclick=()=>{
 function settingsData(s) {
   const {rotation,slideshow,playlist,power,paused}=s;
   return {...sceneData(s),rotation,slideshow,playlist,power,paused,
-    auto_effect:s.auto_effect??0,effect_overrides:{...s.effect_overrides}};
+    auto_effect:s.auto_effect??0,effect_overrides:{...s.effect_overrides},aquarium_mix:s.aquarium_mix??true};
 }
 function validPeriod(s){return Number.isInteger(s)&&(s===0||s>=5&&s<=3600)}
 function validTimers(s){
+  if(s.aquarium_mix!==undefined&&typeof s.aquarium_mix!=='boolean')return false;
   if(s.auto_effect!==undefined&&!validPeriod(s.auto_effect))return false;
   const overrides=s.effect_overrides;
   return overrides===undefined||!!overrides&&typeof overrides==='object'&&!Array.isArray(overrides)&&

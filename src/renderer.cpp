@@ -240,6 +240,7 @@ void App::choose(const std::string& id){
     player.stop();
     settings.id=id;settings.paused=false;settings.power=true;
     clip.reset();++generation;trigger=0;effectRemaining=0;
+    requested=encounter=tank::Event::Shark;
     autoRemaining=settings.interval()*1000;plan();
 }
 void App::step(int direction,bool automatic){
@@ -287,12 +288,14 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     auto clip=app.clip;
     const bool reset=generation!=app.generation;
     bool pulse=(reset || trigger!=app.trigger) && app.trigger;
+    const bool manual=pulse;
+    const auto requested=app.requested;
     generation=app.generation; trigger=app.trigger;
     Metrics metrics=app.metrics;
     Stats stats=app.stats;
     g.unlock();
     const double delta=reset?0:std::max(0.,duration<double,std::milli>(now-last).count());
-    if(reset){elapsed=0;activated=-1;route={};}
+    if(reset){elapsed=0;activated=-1;route={};aquarium={};}
     else if(!clip && !was_studio && !cfg.paused && cfg.power)elapsed+=delta*cfg.speed;
     last=now;
     // Measure real playback time. Slowing the animation extends an effect,
@@ -315,6 +318,8 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     if(pulse){
         activated=elapsed;
         if(cfg.id=="solar")route.advance(elapsed);
+        if(cfg.id=="clockwork")
+            aquarium.start(elapsed,manual?requested:tank::Event::Shark,!manual && cfg.aquariumMix);
     }
     int remaining=0,effect=-1;
     if(activated>=0){
@@ -342,6 +347,10 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
             localMillis=int(duration_cast<milliseconds>(instant-whole).count());
         }
         in.boost_ms=effect;
+        if(cfg.id=="clockwork"){
+            if(effect<0)in.boost_ms=aquarium.idle(elapsed,period?untilEffect*cfg.speed:1e10);
+            in.encounter=aquarium.playing;
+        }
         scene(raw,in,metrics,stats,app.url);
         if(effect>=0)reaction(raw,in);
         localTime=in.local;
@@ -364,6 +373,7 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     g.lock();
     if(generation==app.generation && trigger==app.trigger){
         app.effectRemaining=remaining;
+        if(cfg.id=="clockwork")app.encounter=aquarium.playing;
         if(app.settings.interval()==cfg.interval())app.autoRemaining=int(std::ceil(untilEffect));
     }
     app.preview=out;

@@ -79,16 +79,87 @@ Point fishPos(int k,float t){
     return p;
 }
 
-// The fish keep swimming under cover during the shark pass. Pick the
-// refuge at the instant of the button press so the path never swaps sides.
-Point swimmer(int k,float t,float age){
-    Point p=fishPos(k,t);
-    if(age<0||age>=8)return p;
-    const auto start=fishPos(k,t-age);
-    const auto end=fishPos(k,t-age+8);
-    Point hide=k?Point{61,43}:Point{9,49};
-    if(age<1.6f)return toward(start,hide,smooth(age/1.6f));
-    return toward(hide,end,smooth((age-6.1f)/1.9f));
+using tank::Event;
+struct Visit {
+    Event kind;
+    float age;
+    float time(Event target)const{return target==kind?age:-1.f;}
+    float focus()const{return window(0,8,age,1.3f);}
+};
+struct Flake {
+    int diner;
+    float hit;
+    Point target;
+};
+// The last flake is shared. Both mouths meet it on exactly the same frame.
+constexpr Flake meal[]={
+    {0,1.90f,{26,18}},{1,2.95f,{38,24}},{0,3.98f,{42,16}},
+    {1,5.05f,{22,30}},{2,6.20f,{32,22}}
+};
+Point lunch(int k,float age){
+    Point p=k?Point{53,34}:Point{10,29};
+    float prev=.55f;
+    for(const auto& treat:meal){
+        if(treat.diner!=k && treat.diner!=2)continue;
+        Point goal=treat.target+Point{k?6.f:-7.f,0};
+        if(age<treat.hit){
+            float u=smooth((age-prev)/(treat.hit-prev));
+            auto chase=toward(p,goal,u);
+            float arc=k?5.f:treat.diner==2?-4.f:3.f;
+            chase.y+=std::sin(u*tau*.5f)*arc;
+            return chase;
+        }
+        p=goal;
+        prev=treat.hit+.12f;
+    }
+    return p+Point{(k?1.f:-1.f)*4*smooth((age-prev)*2),2*smooth(age-prev)};
+}
+Point pearlPos(float age){
+    // Each landing rests between the tips of the corresponding claw.
+    static constexpr Point cup{53,52},left{28,44},right{42,44};
+    struct Throw {float begin,end;Point from,to;float height;};
+    static constexpr Throw toss[]={
+        {1,2.32f,cup,right,18},{2.64f,3.75f,right,left,17},
+        {4.05f,5.18f,left,right,22},{5.52f,6.88f,right,cup,19}
+    };
+    for(const auto& arc:toss){
+        if(age>arc.end)continue;
+        float u=unit((age-arc.begin)/(arc.end-arc.begin));
+        auto p=toward(arc.from,arc.to,u);
+        p.y-=arc.height*4*u*(1-u);
+        return p;
+    }
+    return cup;
+}
+
+Point resident(int k,float t,Visit visit){
+    const auto p=fishPos(k,t);
+    const float a=visit.age;
+    if(a<0||a>=8)return p;
+    switch(visit.kind){
+    case Event::Shark:{
+        Point hide=k?Point{61,43}:Point{9,49};
+        if(a<1.6f)return toward(fishPos(k,t-a),hide,smooth(a/1.6f));
+        return toward(hide,fishPos(k,t-a+8),smooth((a-6.1f)/1.9f));
+    }
+    case Event::Feed:return toward(p,lunch(k,a),visit.focus());
+    case Event::Pearl:{
+        const auto ball=pearlPos(a-.14f);
+        Point watch=k?Point{50+(ball.x-40)*.24f,18+(ball.y-36)*.19f}:
+                      Point{17+(ball.x-36)*.24f,26+(ball.y-36)*.26f};
+        return toward(p,watch,visit.focus());
+    }
+    case Event::Jellies:
+        return toward(p,k?Point{54+3*window(2.4f,5.8f,a,.85f),32+3*std::cos(a*1.6f)}:
+                       Point{11-4*window(1.7f,4.6f,a,.9f),23+4*std::sin(a*1.3f)},visit.focus());
+    case Event::Turtles:{
+        // The red fish nicks the air bubble to free the little turtle.
+        float meet=window(2,5.85f,a,1.35f);
+        Point target=k?toward({47,41},{26,34},meet):
+                       Point{26+13*std::sin(.54f*a),11+2*std::sin(a*3)};
+        return toward(p,target,visit.focus());
+    }}
+    return p;
 }
 
 void water(Frame& f,float t,float alarm){
@@ -160,10 +231,176 @@ void sprite(Frame& f,int x,int y,int dir,const char*const (&shape)[n]){
         for(int i=0;shape[j][i];++i)if(shape[j][i]!='.')
             f.set(x+dir*i,y+int(j),coat(shape[j][i]));
 }
-void fish(Frame& f,int kind,float t,float age){
-    Point p=swimmer(kind,t,age);
-    Point v=swimmer(kind,t+.12f,age<0?age:age+.12f)-swimmer(kind,t-.12f,age<0?age:age-.12f);
-    const int dir=v.x<0?-1:1;
+void heart(Frame& f,Point p,float age){
+    if(age<0||age>=1.15f)return;
+    const int x=px(p.x),y=px(p.y-8*age);
+    const auto pink=scale({255,50,123},window(0,1.15f,age,.18f));
+    f.set(x-1,y-1,pink);f.set(x+1,y-1,pink);
+    f.line(x-2,y,x+2,y,pink);
+    f.line(x-1,y+1,x+1,y+1,pink);
+    f.set(x,y+2,pink);f.set(x-1,y,scale(white,window(0,1.15f,age,.18f)));
+}
+void pop(Frame& f,Point p,float age,Color color){
+    if(age<0||age>.48f)return;
+    for(int j=0;j<7;j++){
+        float angle=tau*j/7;
+        float r=(1+age*11)*(1+.3f*(j%2));
+        dot(f,p.x+std::cos(angle)*r,p.y+std::sin(angle)*r-age*5,
+            color,1.4f*(1-smooth(age*2.08f)));
+    }
+}
+void feeding(Frame& f,float age){
+    if(age<0)return;
+    for(const auto& treat:meal){
+        const auto target=treat.target;
+        const float u=age-treat.hit;
+        if(u<-1.65f||u>=.50f)continue;
+        if(u>=0){pop(f,target,u,{255,176,35});continue;}
+        float fall=1+u/1.65f;
+        int x=px(target.x+3*std::sin(fall*tau));
+        int y=px(2+(target.y-2)*fall);
+        pop(f,{target.x,3},u+1.65f,foam);
+        f.line(x-1,y,x+1,y,{255,147,35});
+        f.set(x,y+1,{240,80,37});f.set(x,y-1,{255,255,162});
+        f.set(x,y,white);
+    }
+    heart(f,{32,18},age-meal[4].hit);
+}
+void bouncingPearl(Frame& f,float a){
+    if(a<1||a>6.88f)return;
+    auto p=pearlPos(a);
+    for(int i=1;i<=5;i++){
+        auto echo=pearlPos(a-i*.035f);
+        dot(f,echo.x,echo.y,{57,205,255},1-i*.17f);
+    }
+    int x=px(p.x),y=px(p.y);
+    glow(f,p.x,p.y,5,{27,137,255},.7f);
+    f.disc(x,y,2,{92,212,255});
+    f.disc(x,y,1,white);
+    f.set(x-1,y-1,white);f.set(x+1,y+1,{78,132,255});
+    if(std::sin(12*a)>.47f)glint(f,p.x-1,p.y-1,white,.84f);
+}
+
+// The bell first narrows, then propels the animal. Each strand samples
+// the earlier phase of the stroke, with more lag toward the tip.
+void jelly(Frame& f,float a,float lane,float size,float offset,Color light,Color edge){
+    const float s=a-offset;
+    if(s<0||s>6.25f)return;
+    const float beat=tau*(s*.76f+offset*.39f);
+    const float pump=.5f+.5f*std::sin(beat);
+    const float cx=lane+size*3.3f*std::sin(s*1.41f+offset);
+    const float cy=68-15*s+1.65f*std::cos(beat);
+    int radius=px(size*(7.5f-1.6f*pump)),height=px(size*(4.5f+2.6f*pump));
+    int x=px(cx),y=px(cy);
+    glow(f,cx,cy-2,14*size,light,.24f+.19f*pump);
+    for(int k=-2;k<=2;k++){
+        int len=px(size*(12-std::abs(k)*2+1.5f*std::sin(beat*.68f+k)));
+        int prev=x+px(k*radius*.36f);
+        for(int j=1;j<=len;++j){
+            float v=float(j)/len;
+            int tip=x+px(k*radius*(.36f-v*.05f)+2.4f*v*std::sin(beat-4*v+k*1.7f));
+            f.line(prev,y+j,tip,y+j,j==len?edge:scale(light,1-.48f*v));
+            prev=tip;
+        }
+    }
+    for(int i=-radius;i<=radius;i++){
+        float u=float(i)/radius;
+        int roof=px(height*std::sqrt(unit(1-u*u)));
+        int scallop=(std::abs(i)%3==1);
+        for(int j=-roof;j<=scallop;j++){
+            Color body=mix(f.get(x+i,y+j),light,.38f+.25f*pump);
+            if(j==-roof || j==scallop)body=edge;
+            else if(std::abs(i)<=1 && j>-3)body=mix(edge,white,.28f);
+            else if(std::abs(i)==radius-2)body=light;
+            f.set(x+i,y+j,body);
+        }
+    }
+    f.set(x-1,y-height+1,white);
+    f.set(x-2,y-height+1,white);
+}
+void procession(Frame& f,float a){
+    if(a<0)return;
+    jelly(f,a,22,.67f,.12f,{36,106,255},{88,249,255});
+    jelly(f,a,43,.78f,1.63f,{217,57,195},{255,169,223});
+    jelly(f,a,32,1.07f,.80f,{146,63,255},{221,193,255});
+    for(int i=0;i<14;i++){
+        float p=phase(a*.28f+fx::random(i+37));
+        int x=18+int(28*fx::random(i+11));
+        float twinkle=unit(4*(std::sin(i*4.6f+a*3.8f)-.74f));
+        if(twinkle>0)glint(f,x,46-35*p,{40,189,255},twinkle*window(0,8,a,2));
+    }
+}
+
+void turtle(Frame& f,float xPos,float yPos,int d,float t,bool young){
+    const int x=px(xPos),y=px(yPos),r=young?3:7;
+    const Color jade{15,200,139},sun{178,255,86},leaf{47,133,72},shell{28,87,74};
+    float dig=std::sin(t*(young?8.f:5.4f));
+    auto flipper=[&](int side,Color c){
+        int root=x+side*d*(r-1);
+        int tip=root-d*(young?1:px(2+1.4f*std::cos(t*5.4f)));
+        int b=y+1+px((young?1.8f:3.5f)*dig);
+        f.line(root,y+1,tip,b,c);
+        if(!young)f.line(root+1,y+1,tip,b+1,c);
+    };
+    flipper(-1,jade);
+    f.line(x-r*d,y,x-(r+1)*d,y+1,leaf);
+    const int nose=x+(r+(young?1:2))*d,h=y-1+px(dig*.52f);
+    f.line(x+r*d,y,nose,h,jade);
+    f.disc(nose,h,young?1:2,sun);
+    if(!young)f.rect(nose-1,h-2,3,4,sun);
+    f.set(nose+d,h,ink);
+    f.set(nose+d,h-1,white);
+    if(!young)f.set(nose+2*d,h+1,jade);
+    for(int i=-r;i<=r;i++){
+        int roof=px((young?2:5)*unit(1-i*i/float(r*r)));
+        for(int j=-roof;j<=0;++j){
+            Color c=((i+9+(j<-1))%4==0||j==-2)?shell:leaf;
+            if(!young&&j==-3&&(i+6)%4)c=jade;
+            if(j==-roof)c=jade;
+            f.set(x+i,y+j,c);
+        }
+        if(std::abs(i)<r)f.set(x+i,y+1,{255,214,99});
+    }
+    flipper(1,sun);
+}
+void family(Frame& f,float a){
+    if(a<0)return;
+    // The parent turns to wait. A sibling doubles back while the red
+    // fish frees the last hatchling from a bubble at the coral.
+    const float run=smooth((a-5.67f)/2.23f);
+    float x=-14+55*smooth(a/3.15f)+39*run;
+    bool wait=a>3.1f&&a<5.55f;
+    float y=21+std::sin(a*3.3f)*1.8f+4*window(3,6,a,.88f);
+    turtle(f,x,y,wait?-1:1,a,false);
+    float back=window(3.1f,5.4f,a,1.06f);
+    turtle(f,-23+49*smooth(a/3)+52*run-7*back,17+4*back+std::sin(a*4),back>.5f?-1:1,a+.6f,true);
+    const float rescue=smooth((a-4.1f)/1.44f);
+    float caught=smooth((a-1.7f)/.58f)*(1-smooth((a-4.1f)*3));
+    float cx=-18+32*smooth(a/2.5f)+25*rescue+36*smooth((a-5.84f)/2.12f);
+    float cy=34+std::sin(4*a)*(1-.9f*caught)-2*rescue;
+    turtle(f,cx,cy,1,a*1.2f,true);
+    if(a>1.7f&&a<4.1f){
+        float rad=6*smooth((a-1.7f)/.58f);
+        ring(f,cx,cy,rad,rad,{39,164,255},1.3f);
+        if(rad>5){
+            f.set(px(cx)-4,px(cy)-4,white);
+            f.set(px(cx)-3,px(cy)-5,foam);
+        }
+    }
+    pop(f,{14,34},a-4.1f,foam);
+    heart(f,{34,20},a-5.41f);
+}
+
+void fish(Frame& f,int kind,float t,Visit visit){
+    const float age=visit.age;
+    Point p=resident(kind,t,visit);
+    auto sample=[&](float dt){
+        return resident(kind,t+dt,{visit.kind,age<0?age:age+dt});
+    };
+    Point v=sample(.12f)-sample(-.12f);
+    // Always face the food, pearl or passing family once in position.
+    bool watch=age>1.08f && age<6.88f && visit.kind!=Event::Shark;
+    int dir=watch?(kind?-1:1):v.x<0?-1:1;
     const int x=px(p.x),y=px(p.y);
     int stroke=px(std::sin(t*(kind?12:9)+kind*1.7f));
     // Fold the caudal fin into a narrower profile on tight turns.
@@ -282,7 +519,7 @@ void puffer(Frame& f,float t,float alarm){
     if(age>13)return;
     const float growth=window(3.3f,9.3f,age,1.1f);
     int r=3+px(3*growth);
-    int x=px(72-31*window(0,13,age,3.8f)+5*std::sin(.68f*age)+32*alarm);
+    int x=px(72-31*window(0,13,age,3.8f)+5*std::sin(.68f*age)+46*alarm);
     int y=px(29+4*std::sin(1.5f*t)-growth*7);
     int d=age<8?-1:1;
     for(int i=0;i<12;i++){
@@ -415,7 +652,7 @@ void cave(Frame& f,float t,float alarm,bool occupied){
         f.set(x,y-2,{255,182,156});
     }
 }
-void clam(Frame& f,float open){
+void clam(Frame& f,float open,bool away){
     int x=52,y=54;
     int lift=px(5*open);
     for(int i=-5;i<=5;i++){
@@ -427,19 +664,21 @@ void clam(Frame& f,float open){
         int top=y-1-lift*(i+6)/11;
         for(int j=0;j<=h;j++)f.set(x+i,top-j,j==h?Color{182,112,255}:Color{105,54,190});
     }
-    if(lift>=2){
+    if(lift>=2&&!away){
         f.disc(x+1,y-2,1,white);
         if(open>.9f)glint(f,x+1,y-2,{164,233,255},.76f*open);
     }
 }
-void crab(Frame& f,float t,float alarm){
+void crab(Frame& f,float t,float alarm,float pearl){
     static constexpr Key walk[]={
         {0,{30,0}},{2.5f,{41,0}},{6,{42,0}},{8,{32,0}},
         {10,{22,0}},{14,{24,0}},{17,{40,0}},{20,{38,0}},
         {23,{26,0}},{26,{30,0}}
     };
     float pace=cycle(t,26);
-    int x=px(route(walk,t).x),y=55+px(8*alarm);
+    const float catchBall=window(0,8,pearl,1.32f);
+    int x=px(toward(route(walk,t),{35,0},catchBall).x),y=55+px(8*alarm);
+    const auto ball=pearlPos(pearl);
     if(alarm>.91f)return;
     const Color red{255,54,34},light{255,134,42},shade{177,24,46};
     // Keep an unlit keyline between the orange shell and the sand.
@@ -451,9 +690,10 @@ void crab(Frame& f,float t,float alarm){
     for(int d:{-1,1}){
         int eye=x+2*d;
         f.line(eye,y-2,eye,y-5,red);
-        if(cycle(t+.61f,5.3f)>.21f){
+        if(catchBall>.5f || cycle(t+.61f,5.3f)>.21f){
             f.rect(eye-1,y-5,2,2,white);
-            f.set(eye-1+(pace<6),y-4,ink);
+            bool right=catchBall>.5f?ball.x>x:pace<6;
+            f.set(eye-1+right,y-4-(catchBall>.5f && ball.y<36),ink);
         }else f.line(eye-1,y-4,eye,y-4,shade);
         for(int i=0;i<3;i++){
             int u=x+d*(3+i),k=px(.8f*std::sin(12*t+i*3+d));
@@ -462,10 +702,12 @@ void crab(Frame& f,float t,float alarm){
         }
         int reach=(d==1?window(2,7,pace,1):window(10,15,pace,1))>.5f?2:0;
         int claw=x+7*d,h=y-2-reach-px(std::sin(4*t+d));
+        float reachFor=catchBall*smooth((14-std::abs(ball.x-claw))/9);
+        h+=px((48-h)*reachFor);
         f.line(x+4*d,y,x+6*d,h+1,red);
         f.rect(claw-1,h-1,3,2,red);f.set(claw,h-1,light);
         f.set(claw+d,h-2,light);
-        if(std::sin(8*t+d)>.15f)f.set(claw-d,h-2,red);
+        if(reachFor>.6f||std::sin(8*t+d)>.15f)f.set(claw-d,h-2,red);
         else f.set(claw,h-2,red);
     }
 }
@@ -482,23 +724,44 @@ void snail(Frame& f,float t){
 
 void aquarium(Frame& f,const Input& input){
     const float t=float(input.ms%86400000)*.001f;
-    const float a=input.boost_ms>=8000 ? -1.f : input.boost_ms*.001f;
+    const Visit visit{input.encounter,input.boost_ms<0||input.boost_ms>=tank::duration?
+                                        -1.f:input.boost_ms*.001f};
+    const float a=visit.time(Event::Shark),pearl=visit.time(Event::Pearl);
+    const float night=visit.time(Event::Jellies);
     const float alarm=window(0,8,a,1.56f);
-    const float open=window(0,6.6f,cycle(t+1,15),1.7f)*(1-alarm);
-    water(f,t,alarm);
+    const float focus=visit.focus();
+    const float open=std::max(window(0,6.6f,cycle(t+1,15),1.7f),
+                              window(0,7.85f,pearl,.8f))*(1-alarm);
+    const bool away=pearl>=1&&pearl<=6.88f;
+    water(f,t,std::max(alarm,window(0,8,night,1.4f)));
     sand(f,t);
     bubbles(f,t,open,alarm);
-    school(f,t,a);
-    angel(f,t,alarm);
-    fish(f,1,t,a);
-    fish(f,0,t,a);
-    puffer(f,t,alarm);
+    school(f,t,visit.age);
+    angel(f,t,focus);
+    puffer(f,t,focus);
+    if(night>=0)dim(f,1-.65f*focus);
+    if(night>=0){
+        // The visitors rise behind the reef. Hold the foreground in front
+        // of any glow that would otherwise spill below the water line.
+        Frame layer=f;
+        procession(layer,night);
+        for(int x=0;x<64;x++){
+            int bottom=55+px(1.45f*std::sin(.1f*x-1.6f));
+            for(int y=0;y<bottom;y++)f.set(x,y,layer.get(x,y));
+        }
+    }
+    fish(f,1,t,visit);
+    fish(f,0,t,visit);
     shark(f,a);
-    Point buddy=swimmer(0,t,a);
+    Point buddy=resident(0,t,visit);
     cave(f,t,alarm,buddy.x<19&&buddy.y>39);
     for(int i=0;i<5;i++)blade(f,56+i*2,56,16+(i*7)%21,-1+i*.36f,t+.2f*i,true);
-    clam(f,open);
-    crab(f,t,alarm);
+    clam(f,open,away);
+    crab(f,t,alarm,pearl);
     snail(f,t);
+    bouncingPearl(f,pearl);
+    if(pearl>=0)pop(f,{53,52},pearl-6.88f,foam);
+    feeding(f,visit.time(Event::Feed));
+    family(f,visit.time(Event::Turtles));
 }
 } // namespace cp

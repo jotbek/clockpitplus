@@ -53,11 +53,19 @@ Tap the preview label to switch modes. **Live** targets 25 FPS, **Lite** targets
 
 ### Aquarium
 
-<img src="aquarium.gif" width="256" alt="Fish chase each other around a reef, then take cover as a shark passes overhead">
+<img src="aquarium.gif" width="256" alt="A crab juggles a pearl, fish share a meal, jellyfish glow, a hatchling escapes a bubble and a shark passes">
 
-Watch the butterflyfish and its red companion take turns leading the chase. Look for an angelfish, a school of tiny neon fish, a pufferfish, a shy octopus, a waving crab and a snail crossing the sand. The clam opens to reveal a pearl. The animals move on different schedules.
+Choose **Gallery → Clockpit+ → Aquarium**. Leave it running to watch the fish chase each other and duck into the grotto. The residents start little encounters on their own when there is time between scheduled visits. You can also start one immediately from **Control**.
 
-Tap **Shark!** to scatter the school. The two lead fish retreat to the grotto and the kelp, the clam closes and the crab buries itself. After eight seconds at 1× the reef returns to its regular rhythm. The automatic clock stays above the seabed. Aquarium replaces Clockwork and retains the storage ID `clockwork` to preserve playlists, favorites and effect timers.
+| Button | What to watch for |
+|---|---|
+| Pearl | The clam tosses a pearl. The crab passes it between its claws and returns it. |
+| Feed | The butterflyfish and its red friend race to catch the falling flakes and share the last one. |
+| Jellies | Three luminous jellyfish pulse through the dark water. |
+| Turtles | A parent turns back for a trapped hatchling. The red fish pops the bubble. |
+| Shark! | The school scatters, the clam snaps shut and the crab dives under the sand. |
+
+Each visit lasts eight seconds at 1×. **Auto effect → This scene** lets you rotate through **All encounters** or call the shark on every timer tick with **Shark only**. **Off** stops the timer and leaves the natural activity of the reef intact. The clock stays above the seabed in **Auto** layout. Aquarium keeps the original `clockwork` ID for playlists and favorites.
 
 ### Solar journey
 

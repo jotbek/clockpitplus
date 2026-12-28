@@ -116,6 +116,59 @@ void aquarium_life(){
     drawClock(overlay,{},"clockwork",ClockStyle{});
     for(int y=40;y<64;y++)for(int x=0;x<64;x++)
         check(same(overlay.get(x,y),before.get(x,y)),"automatic clock leaves the crab visible");
+
+    using tank::Event;
+    std::set<std::uint32_t> visitors;
+    for(auto e:tank::events){
+        in.encounter=e;
+        in.boost_ms=4000;aquarium(diving,in);
+        visitors.insert(checksum(diving));
+        in.boost_ms=tank::duration;aquarium(after,in);
+        check(before.data==after.data,"each visitor leaves on time");
+    }
+    check(visitors.size()==tank::events.size(),"distinct aquarium encounters");
+    in.encounter=Event::Pearl;
+    for(auto [at,x]:{std::pair{2400,42},{3900,28},{5300,42}}){
+        in.boost_ms=at;aquarium(diving,in);
+        auto pearl=[](Color c){return c.r>=246 && c.g==255 && c.b==255;};
+        check(pearl(diving.get(x,44)),"pearl reaches raised claw with or without a glint");
+        check(!pearl(diving.get(53,52)),"no duplicate pearl inside clam");
+    }
+    in.encounter=Event::Feed;
+    in.boost_ms=6500;aquarium(diving,in);
+    check(same(diving.get(32,16),{255,50,123}),"shared meal ends in a heart");
+    in.encounter=Event::Turtles;
+    in.boost_ms=3900;aquarium(diving,in);
+    check(same(diving.get(10,30),{246,255,255}),"hatchling inside bubble");
+    in.boost_ms=4800;aquarium(diving,in);
+    check(!same(diving.get(10,30),{246,255,255}),"bubble pops after rescue");
+
+    App app;
+    Renderer renderer(app);
+    auto start=Time::now();
+    auto step=[&](int ms){return renderer.render(start+milliseconds(ms));};
+    app.choose("clockwork");step(0);step(1800);
+    check(renderer.aquarium.playing==Event::Pearl && !app.effectRemaining,
+          "the habitat stays lively with the effect timer off");
+    app.settings.autoEffect=10;app.settings.speed=1.15;
+    app.choose("clockwork");step(2000);step(3750);
+    check(renderer.aquarium.ambient>=0,"opening visit fits in a ten second gap at 1.15x");
+    std::set<Event> seen;
+    for(int i=1;i<=5;i++){
+        step(2000+10000*i);
+        check(app.effectRemaining==tank::duration,"aquarium keeps the requested interval");
+        seen.insert(app.encounter);
+    }
+    check(seen.size()==5,"the timed rotation includes all residents");
+    app.requested=Event::Feed;++app.trigger;step(53000);
+    check(app.encounter==Event::Feed,"manual visit interrupts the rotation");
+    app.settings.paused=true;auto frozen=step(54000);
+    check(frozen.data==step(70000).data,"pause freezes lunch");
+    app.settings.paused=false;step(70020);
+    app.settings.aquariumMix=false;step(80020);
+    check(app.encounter==Event::Shark,"shark-only mode ignores the previous manual visit");
+    app.choose("clockwork");app.settings.speed=.25;step(81000);step(89000);
+    check(renderer.aquarium.ambient<0,"do not cut a slow visit short for a timer");
 }
 
 void interactions() {

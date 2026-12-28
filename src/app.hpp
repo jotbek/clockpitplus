@@ -44,7 +44,7 @@ inline constexpr Module modules[]={
     {"koi","Staw z karpiami koi","Koi pond","plus","feed","Feeding time","Karmienie"},
     {"planet","Błękitna planeta","Blue planet","plus","launch","Launch","Start rakiety"},
     // Keep the storage ID so playlists, device settings and browser favorites survive the replacement.
-    {"clockwork","Akwarium","Aquarium","plus","shark","Shark!","Rekin!",8000},
+    {"clockwork","Akwarium","Aquarium","plus","shark","Shark!","Rekin!",tank::duration},
     {"butterfly","Motyl Morpho","Blue morpho","plus","flutter","Butterfly swarm","Rój motyli"},
     {"lighthouse","Latarnia morska","Lighthouse","plus","storm","Thunderstorm","Burza"},
     {"solar","Układ Słoneczny","Solar journey","plus","jump","Next planet","Kolejna planeta",4000},
@@ -64,6 +64,7 @@ struct Settings {
     ClockStyle clock;
     std::vector<std::string> playlist;
     int autoEffect=0;
+    bool aquariumMix=true;
     std::map<std::string,int> effectOverrides;
     int interval()const{
         const auto i=effectOverrides.find(id);
@@ -105,6 +106,7 @@ struct App {
     int maxBrightness=255;
     unsigned generation=1,trigger=0;
     int effectRemaining=0,autoRemaining=0;
+    tank::Event requested=tank::Event::Shark,encounter=tank::Event::Shark;
     Time::time_point next_slide{};
     std::atomic<bool> stop{false};
     void choose(const std::string& id);
@@ -120,6 +122,7 @@ struct Renderer {
     unsigned generation=0,trigger=0;
     double elapsed=0,activated=-1;
     tour::Route route;
+    tank::Director aquarium;
     int interval=0;
     double untilEffect=0;
     bool counting=false;

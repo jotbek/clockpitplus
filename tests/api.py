@@ -218,7 +218,7 @@ class SimulatorAPI(unittest.TestCase):
         self.request("/api/set", {"action": "portal"}, 400)
         expected = dict(id="maze", brightness=37, speed=1.75, rotation=270,
                         power=False, paused=True, overlay=True, slideshow=20,
-                        auto_effect=30, effect_overrides={"solar": 0, "maze": 11},
+                        auto_effect=30, effect_overrides={"solar": 0, "maze": 11}, aquarium_mix=False,
                         playlist=["maze", "aurora"], clock=self.state()["clock"])
         self.change(**expected)
         self.request("/api/state", status=403, Host="clockpit.invalid")
@@ -328,6 +328,27 @@ class SimulatorAPI(unittest.TestCase):
                 self.change(power=False)
                 self.wait_frame(lambda rgb: rgb == BLACK, "black after power off")
                 self.assertEqual(self.request(f"/api/preview?after={cursor}"), BLACK)
+
+    def test_aquarium(self):
+        with tempfile.TemporaryDirectory(prefix="clockpit-aquarium-") as temp:
+            path = Path(temp)
+            with self.simulator(path):
+                self.assertIs(self.state()["aquarium_mix"], True)
+                self.change(id="clockwork", aquarium_mix=False, auto_effect=10)
+                for bad in (None, "no", 1, []):
+                    self.request("/api/set", {"aquarium_mix": bad}, 400)
+                for action in ("pearl", "feed", "turtles", "jellies", "shark"):
+                    response = self.change(action=action)
+                    self.assertEqual(response["aquarium_event"], action)
+                    self.assertGreater(response["effect_remaining_ms"], 0)
+                    self.assertGreater(response["auto_remaining_ms"], 9000)
+                self.assertNotIn("aquarium_event", self.change(id="clock"))
+                for action in ("pearl", "feed", "turtles", "jellies", "shark"):
+                    self.request("/api/set", {"action": action}, 400)
+                self.assertEqual(self.state()["id"], "clock")
+            with self.simulator(path):
+                self.assertIs(self.state()["aquarium_mix"], False)
+                self.assertNotIn("aquarium_event", self.state())
 
     def test_auto_effects(self):
         with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:

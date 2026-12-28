@@ -57,11 +57,13 @@ J configuration(const Settings&s){
     return {{"id",s.id},{"speed",s.speed},{"overlay",s.overlay},{"brightness",s.brightness},
             {"paused",s.paused},{"power",s.power},{"rotation",s.rotation},
             {"slideshow",s.slideshow},{"playlist",s.playlist},{"clock",clockConfig(s.clock)},
-            {"auto_effect",s.autoEffect},{"effect_overrides",s.effectOverrides}};
+            {"auto_effect",s.autoEffect},{"effect_overrides",s.effectOverrides},
+            {"aquarium_mix",s.aquariumMix}};
 }
 struct PlaybackChange {
     Settings settings;
     bool select,stop_clip,pulse,reschedule;
+    tank::Event encounter;
 
     void publish(App& a) {
         if(!settings.power || !settings.brightness || pulse || settings.paused!=a.settings.paused)
@@ -76,6 +78,7 @@ struct PlaybackChange {
         if(stop_clip)a.clip.reset();
         if(pulse){
             ++a.trigger;
+            a.requested=a.encounter=encounter;
             a.effectRemaining=moduleFor(a.settings.id)->duration_ms;
         }
         if(reschedule)a.plan();
@@ -83,13 +86,14 @@ struct PlaybackChange {
 };
 PlaybackChange prepare(Settings s,const J& j,int maxBrightness) {
     keys(j,{"id","brightness","speed","overlay","power","paused","rotation",
-            "slideshow","playlist","action","clock","auto_effect","effect_overrides"});
+            "slideshow","playlist","action","clock","auto_effect","effect_overrides","aquarium_mix"});
     const auto period=[](const J& item){
         int seconds=integer(item,0,3600);
         check(!seconds || seconds>=5);
         return seconds;
     };
     if(j.contains("auto_effect"))s.autoEffect=period(j.at("auto_effect"));
+    if(j.contains("aquarium_mix"))s.aquariumMix=j.at("aquarium_mix").get<bool>();
     if(j.contains("effect_overrides")){
         const auto& values=j.at("effect_overrides");
         check(values.is_object() && values.size()<=std::size(modules));
@@ -129,7 +133,11 @@ PlaybackChange prepare(Settings s,const J& j,int maxBrightness) {
         }
     }
     const std::string action=j.value("action","");
-    const bool pulse=!action.empty() && action==moduleFor(s.id)->action;
+    bool pulse=!action.empty() && action==moduleFor(s.id)->action;
+    auto encounter=tank::Event::Shark;
+    if(s.id=="clockwork")for(auto e:tank::events)if(action==tank::name(e)){
+        encounter=e;pulse=true;
+    }
     check(action.empty() || action=="next" || action=="prev" || action=="restart" ||
           action=="stop_studio" || pulse);
     const bool step=action=="next" || action=="prev";
@@ -144,7 +152,7 @@ PlaybackChange prepare(Settings s,const J& j,int maxBrightness) {
     const bool select=j.contains("id") || step || action=="restart";
     const bool reschedule=select || action=="stop_studio" || j.contains("slideshow") ||
                           j.contains("playlist") || j.contains("paused") || j.contains("power");
-    return {std::move(s),select,action=="stop_studio",pulse,reschedule};
+    return {std::move(s),select,action=="stop_studio",pulse,reschedule,encounter};
 }
 unsigned hex(char c){
     if(c>='0'&&c<='9')return c-'0';
@@ -186,6 +194,7 @@ J state(App&a,bool proxy) {
     std::unique_lock<std::mutex> g(a.guard);
     auto cfg=a.settings;
     const int effectRemaining=a.effectRemaining;
+    const auto encounter=a.encounter;
     const int autoRemaining=a.autoRemaining;
     const int maxBrightness=a.maxBrightness;
     auto m=a.metrics;
@@ -210,6 +219,7 @@ J state(App&a,bool proxy) {
     out["studio_frames"]=frames;
     out["studio_fps"]=fps;
     out["effect_remaining_ms"]=effectRemaining;
+    if(cfg.id=="clockwork" && effectRemaining)out["aquarium_event"]=tank::name(encounter);
     out["auto_remaining_ms"]=autoRemaining;
     out["modules"]=J::array();
     for(auto& d:modules)out["modules"].push_back({{"id",d.id},{"pl",d.pl},{"en",d.en},

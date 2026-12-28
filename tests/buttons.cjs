@@ -36,6 +36,30 @@ async function test(){
         assert.equal(snapshot.id,module.id);
         assert(snapshot.effect_remaining_ms>0&&snapshot.effect_remaining_ms<=module.effect.ms);
         await page.locator('#effectTime').waitFor();
+        const visits=page.locator('#reefVisits');
+        if(module.id==='clockwork'){
+          assert(await visits.isVisible());
+          for(const name of ['feed','pearl','jellies','turtles']){
+            const encounter=visits.locator('[data-visit="'+name+'"]');
+            await encounter.tap();
+            await encounter.locator('#effectTime').waitFor();
+            assert.equal((await status()).aquarium_event,name);
+            assert(await encounter.evaluate(b=>b.scrollWidth<=b.clientWidth+1&&b.clientHeight>=44));
+          }
+          await page.locator('#pause').tap();
+          await page.waitForFunction(()=>state.paused);
+          assert(await visits.locator('button').first().isDisabled());
+          await page.locator('#pause').tap();
+          await page.waitForFunction(()=>!state.paused);
+          await effect.tap();
+          await effect.locator('#effectTime').waitFor();
+          assert.equal((await status()).aquarium_event,'shark');
+          await page.locator('#autoEffect').click();
+          await page.locator('#reefTimer button').nth(language==='en'?1:0).click();
+          await page.locator('#timerApply').click();
+          await page.waitForFunction(v=>state.aquarium_mix===v,language==='pl');
+          await page.locator('#timerApply').waitFor({state:'hidden'});
+        }else assert(await visits.isHidden());
         assert(await effect.evaluate(b=>document.documentElement.scrollWidth===window.innerWidth&&
           b.scrollWidth<=b.clientWidth+1&&document.getElementById('now').getBoundingClientRect().right<=b.getBoundingClientRect().left+1),
           module.id+' on '+language+' at '+width);
@@ -52,7 +76,7 @@ async function test(){
     await page.waitForFunction(()=>state.effect_remaining_ms===0);
     assert(await page.locator('#effectTime').isHidden());
     assert.deepEqual(errors,[]);
-    console.log('PASS ',initial.modules.length,'buttons, both languages, narrow screens and replay');
+    console.log('PASS ',initial.modules.length,'scenes, aquarium visits, both languages, narrow screens and replay');
   }finally{await browser.close()}
 }
 test().catch(error=>{console.error(error);process.exitCode=1});
