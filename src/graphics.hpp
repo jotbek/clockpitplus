@@ -76,4 +76,5 @@ void showcase(Frame&,const Input&);
 void reef(Frame&,const Input&);
 void eclipse(Frame&,const Input&);
 void skyline(Frame&,const Input&);
+void christmas(Frame&,const Input&);
 }

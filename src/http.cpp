@@ -101,7 +101,8 @@ PlaybackChange prepare(Settings s,const J& j,int maxBrightness) {
     const std::string action=j.value("action","");
     check(action.empty() || action=="next" || action=="prev" || action=="restart" ||
           action=="stop_studio" || (action=="portal" && s.id=="pulsar") ||
-          (action=="boost" && s.id=="tunnel"));
+          (action=="boost" && s.id=="tunnel") ||
+          (action=="sparkle" && s.id=="santree"));
     const bool step=action=="next" || action=="prev";
     if(step){
         // Manual navigation uses the full catalogue, including device pages.
@@ -114,7 +115,8 @@ PlaybackChange prepare(Settings s,const J& j,int maxBrightness) {
     const bool select=j.contains("id") || step || action=="restart";
     const bool reschedule=select || action=="stop_studio" || j.contains("slideshow") ||
                           j.contains("playlist") || j.contains("paused") || j.contains("power");
-    return {std::move(s),select,action=="stop_studio",action=="portal" || action=="boost",reschedule};
+    return {std::move(s),select,action=="stop_studio",
+            action=="portal" || action=="boost" || action=="sparkle",reschedule};
 }
 unsigned hex(char c){
     if(c>='0'&&c<='9')return c-'0';

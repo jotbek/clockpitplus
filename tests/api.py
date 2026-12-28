@@ -196,6 +196,9 @@ class SimulatorAPI(unittest.TestCase):
         self.wait_frame(lambda f: f != frozen, "resumed animation")
 
     def validation(self):
+        self.assertEqual(self.change(id="santree")["id"], "santree")
+        self.change(action="sparkle")
+        self.request("/api/set", {"action": "portal"}, 400)
         expected = dict(id="maze", brightness=37, speed=1.75, rotation=270,
                         power=False, paused=True, overlay=True, slideshow=20,
                         playlist=["maze", "aurora"], clock=self.state()["clock"])
@@ -207,7 +210,7 @@ class SimulatorAPI(unittest.TestCase):
                         {"brightness": -1}, {"brightness": 256.5},
                         {"speed": .24}, {"speed": 3.01}, {"rotation": 45}, {"overlay": 1},
                         {"playlist": ["maze", "maze"]}, {"playlist": ["missing"]},
-                        {"slideshow": 4}, {"action": "boost"}, {"unknown": True}):
+                        {"slideshow": 4}, {"action": "boost"}, {"action": "sparkle"}, {"unknown": True}):
             self.request("/api/set", invalid, 400)
         state = self.state()
         self.assertEqual({key: state[key] for key in expected}, expected)

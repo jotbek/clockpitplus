@@ -28,13 +28,19 @@ Clockpit+ brings 18 scenes from [Clockpit for Pico W](https://github.com/jotbek/
 | --- | --- |
 | Time and network | Clock, Day cycle, Network address |
 | Motion and geometry | Tunnel 3D, Pulsar 3D, Donut, Spiral, Bounce, Maze, Mandelbrot |
-| Color and simulation | Fire plasma, Game of Life, Matrix rain, Color vortex, Lava, Fireplace, Rainbow, Christmas tree |
+| Color and simulation | Fire plasma, Game of Life, Matrix rain, Color vortex, Lava, Fireplace, Rainbow, Christmas tree 3D |
 | Clockpit+ originals | Northern lights, Terrain flight, Black hole, Jellyfish, Fireworks over the city |
 | Diagnostics | Device stats |
 
-Choose a favorite, build a slideshow, adjust brightness and speed, rotate the screen or pause a scene. Tunnel and Pulsar have interactive effects.
+Choose a favorite, build a slideshow, adjust brightness and speed, rotate the screen or pause a scene. Tunnel, Pulsar and Christmas tree 3D have interactive effects.
 
 The [web panel](web/) bundles the HTML, CSS and JavaScript it needs. All controls work from the phone without physical buttons. Python is used for the HTTP tests and the optional device switch on the classic page.
+
+### Christmas tree 3D
+
+<img src="docs/christmas.gif" alt="The rotating Christmas tree, lights and presents in falling snow" width="192">
+
+Open **Gallery → Christmas tree 3D**. The tree rotates every 15 seconds at normal speed. Seven tiers of branches, glass ornaments, presents and a spiral of lights share a depth buffer. Tap **Light show** to send a wave down the branches and release sparks from the star. The effect lasts five seconds at 1× speed. The scene keeps its original `santree` ID so favorites and playlists continue to work.
 
 ## Pixel Studio
 

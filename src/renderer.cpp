@@ -127,6 +127,7 @@ void scene(Frame&f,const Input&in,const Metrics&m,const Stats&s,const std::strin
     else if(id=="eclipse")eclipse(f,in);
     else if(id=="reef")reef(f,in);
     else if(id=="skyline")skyline(f,in);
+    else if(id=="santree")christmas(f,in);
     else{
         effects(f,in);
         motion(f,in);
@@ -205,6 +206,7 @@ Frame Renderer::render(Time::time_point now) {
         if(activated>=0){
             auto age=std::int64_t(elapsed-activated);
             if(cfg.id=="tunnel" && age<4000)in.boost_ms=int(age);
+            if(cfg.id=="santree" && age<5000)in.boost_ms=int(age);
             if(cfg.id=="pulsar")in.boost_ms=int(age%16000);
         }
         scene(raw,in,metrics,stats,app.url);

@@ -374,32 +374,6 @@ struct Maze {
     }
 };
 
-struct Santree {
-    static constexpr int period = 100;
-    Random random;
-    Frame tree;
-    void step() {
-        // The original pixel art uses seven solid colours and animated gold (9).
-        static constexpr char pixels[16][17] = {
-            "0000000900000000", "0000009990000000", "0000000900000000", "0000000100000000",
-            "0000001190000000", "0000091111000000", "0000011111000000", "0000911111190000",
-            "0001111111111000", "0911119119111190", "0111111111111110", "0334330220000000",
-            "0334330220000000", "0444440220343565", "0334330220444666", "0334330220343565"
-        };
-        static const Color colors[] = {
-            {}, {0,204,0}, {204,101,0}, {255,0,0}, {240,232,10}, {0,0,204}, {255,255,255}
-        };
-        for (int y = 0; y < 16; ++y) {
-            for (int x = 0; x < 16; ++x) {
-                int i = pixels[y][x] - '0';
-                Color c = i == 9 ? Color(252, 100 + 10*random.range(0,8), 3) : colors[i];
-                tree.rect(x*4, y*4, 4, 4, c);
-            }
-        }
-    }
-    void draw(Frame& f) const { f = tree; }
-};
-
 struct DayCycle {
     int lastSecond = -1;
     Frame sky;
@@ -494,7 +468,7 @@ struct DayCycle {
 // (e.g. live preview or a paused display) independent of panel refresh rate.
 struct Player {
     std::variant<std::monostate, FirePlasma, GameOfLife, MatrixRain, Bounce,
-                 Fireplace, Maze, Santree, DayCycle> scene;
+                 Fireplace, Maze, DayCycle> scene;
     std::int64_t tick = -1;
 
     template<typename S>
@@ -525,7 +499,6 @@ void effects(Frame& f, const Input& in) {
     else if (in.id == "bounce") player.play<Bounce>(f,in);
     else if (in.id == "fireplace") player.play<Fireplace>(f,in);
     else if (in.id == "maze") player.play<Maze>(f,in);
-    else if (in.id == "santree") player.play<Santree>(f,in);
     else if (in.id == "daycycle") {
         if (in.reset || !std::holds_alternative<DayCycle>(player.scene))
             player.scene.emplace<DayCycle>();

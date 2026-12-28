@@ -80,7 +80,7 @@ void new_scenes() {
     hub75::Encoder encoder;
     hub75::Frame packed;
     auto t = Time::now();
-    for (std::string id : {"eclipse", "reef", "skyline"}) {
+    for (std::string id : {"eclipse", "reef", "skyline", "santree"}) {
         app.choose(id);
         std::set<std::uint32_t> frames;
         for (int ms : {0, 900, 2700, 8000, 14500, 27980, 28000, 67310, 3600000}) {
@@ -123,6 +123,35 @@ void flights() {
     app.choose("pulsar");
     renderer.render(t);
     check(renderer.render(t+5100ms).data!=portal.data, "manual portal activation");
+}
+
+void festive(){
+    App app;
+    Renderer renderer(app);
+    auto t=Time::now();
+    app.choose("santree");
+    const auto first=renderer.render(t);
+    const auto turn=renderer.render(t+3750ms);
+    int motion=0;
+    for(int x=12;x<52;x++)for(int y=15;y<51;y++){
+        const auto a=first.get(x,y),b=turn.get(x,y);
+        motion+=std::abs(a.r-b.r)+std::abs(a.g-b.g)+std::abs(a.b-b.b)>80;
+    }
+    check(motion>220,"Christmas tree rotates across the center");
+    check(renderer.render(t+120s).data==first.data,"seamless tree cycle");
+    auto ordinary=renderer.render(t+122s);
+    auto after=renderer.render(t+125s);
+    app.choose("santree");
+    renderer.render(t+130s);
+    ++app.trigger;
+    renderer.render(t+130s);
+    const auto wave=renderer.render(t+132s);
+    check(wave.data!=ordinary.data,"Christmas light show");
+    check(renderer.render(t+135s).data==after.data,"light show returns to continuous rotation");
+    hub75::Encoder encoder;
+    hub75::Frame packed;
+    encoder.encode(wave.data,1,packed,510,160);
+    check(hub75::valid(packed)&&packed.peak<=80,"Christmas light show at full exposure");
 }
 
 void controls() {
@@ -561,6 +590,7 @@ int self_test() {
         controls();
         clock_styles();
         studio();
+        festive();
         new_scenes();
         telemetry();
         panel();

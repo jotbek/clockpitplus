@@ -25,7 +25,7 @@ inline constexpr Module modules[]={
     {"fireplace","Kominek","Fireplace","classic",""},
     {"rainbow","Tęcza","Rainbow","classic",""},
     {"maze","Labirynt","Maze","classic",""},
-    {"santree","Choinka","Christmas tree","classic",""},
+    {"santree","Choinka 3D","Christmas tree 3D","classic","sparkle"},
     {"mandelbrot","Mandelbrot","Mandelbrot","classic",""},
     {"daycycle","Cykl dnia","Day cycle","classic",""},
     {"pulsar","Pulsar 3D","Pulsar 3D","classic","portal"},

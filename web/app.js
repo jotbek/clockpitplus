@@ -365,7 +365,8 @@ function sync() {
   const action=current()?.action;
   $('effect').hidden=!action||showActive();
   $('effect').disabled=!online||state.paused||!state.power||!state.brightness;
-  $('effect').querySelector('span').textContent=action==='portal'?tr('Otwórz portal','Open portal'):'Boost';
+  $('effect').querySelector('span').textContent=action==='portal'?tr('Otwórz portal','Open portal'):
+    action==='sparkle'?tr('Rozświetl','Light show'):'Boost';
   pressed($('power'),state.power);
   pressed($('overlay'),state.overlay);
   pressed($('star'),favorites.has(state.id));
