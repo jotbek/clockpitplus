@@ -101,7 +101,7 @@ const mediaStudio=(()=>{
     if(item.video)node.pause();
     node.removeAttribute('src');
     if(item.video)node.load();
-    URL.revokeObjectURL(item.url);
+    if(item.url.startsWith('blob:'))URL.revokeObjectURL(item.url);
   }
   function failure(error){
     const text=error.name==='TypeError'||error.name==='AbortError'?
@@ -173,7 +173,10 @@ const mediaStudio=(()=>{
        !/\.(png|jpe?g|webp|bmp|heic|heif|avif|gif)$/i.test(file.name))))throw mediaError();
     if(file.size>(video?512:40)*1024*1024)throw Error(tr('Za duży plik. Limit to ','File too large. Limit is ')+(video?'512':'40')+' MB.');
     const node=el(video?'video':'img');
-    const item={node,video,name:file.name,url:URL.createObjectURL(file)};
+    return decodeSource({node,video,name:file.name,url:URL.createObjectURL(file)},signal);
+  }
+  async function decodeSource(item,signal){
+    const {node,video}=item;
     try{
       if(video){
         node.muted=true;node.defaultMuted=true;node.volume=0;
@@ -198,6 +201,18 @@ const mediaStudio=(()=>{
       check(signal);
       return item;
     }catch(error){discard(item);throw error}
+  }
+
+  // The browser streams the source directly and only seeks to requested
+  // frames. Cross-origin servers must explicitly allow canvas access.
+  async function openDirect(url,start,signal){
+    check(signal);
+    const node=el('video');
+    node.crossOrigin='anonymous';
+    const name=url.pathname.split('/').pop().slice(0,120);
+    const next=await decodeSource({node,video:true,name,url:url.href,start,fromLink:true},signal);
+    if(signal.aborted||action||!youtubeStudio.visible){discard(next);return}
+    fromTab(next);
   }
 
   function framing(){
@@ -275,7 +290,9 @@ const mediaStudio=(()=>{
     $('mediaDrop').hidden=!!source||youtubeStudio.visible;
     $('mediaLoaded').hidden=!source||youtubeStudio.visible;
     $('ytReview').hidden=!source?.fromTab||youtubeStudio.visible;
-    if(!$('ytReview').hidden)put('ytSaveTip',source.videoId?
+    if(!$('ytReview').hidden)put('ytSaveTip',source.samples&&source.videoId?
+      tr('Wczytano ostatni klip z Projektów dla tego linku.','Opened the latest clip saved for this link in Designs.'):
+      source.videoId?
       tr('Sprawdź podgląd. Po zapisaniu w Projektach ten sam link wczyta klip w tej przeglądarce.',
          'Check the preview. Save to Designs to reuse this link in this browser.'):
       tr('Sprawdź kadr poniżej, a następnie wyślij na zegar.','Check the crop below, then send it to the clock.'));
@@ -313,15 +330,16 @@ const mediaStudio=(()=>{
     fit='cover';turn=0;panX=panY=0;
     for(const id of ['mediaZoom',...tones])$(id).value=100;
   }
-  let clipLength=5;
+  const defaultSeconds=10;
+  let clipLength=defaultSeconds;
   function useSource(next){
     discard(source);source=next;current=null;cache=null;index=0;
     reset();
     $('mediaStart').value=0;
     const sampled=next.samples||next.rasters;
     $('mediaFPS').value=next.video&&sampled?next.fps:15;
-    $('mediaDuration').value=next.showFor||30;
-    clipLength=sampled?next.duration:5;
+    $('mediaDuration').value=next.showFor||(next.video?defaultSeconds:30);
+    clipLength=sampled?next.duration:defaultSeconds;
     if(next.start>0 && next.start<next.duration-1/rate()){
       $('mediaStart').max=next.duration;
       $('mediaStart').value=next.start;
@@ -372,6 +390,14 @@ const mediaStudio=(()=>{
     if(!e.persisted)discard(source);
   });
   const drop=$('mediaEditor');
+  document.addEventListener('paste',e=>{
+    if(drop.getClientRects().length===0 || action || youtubeStudio.sharing ||
+       e.target.closest('input,textarea,[contenteditable],dialog') || $('modal').open)return;
+    const text=e.clipboardData?.getData('text/plain')?.trim()||'';
+    if(!/^https?:\/\//i.test(text)||text.length>2048)return;
+    e.preventDefault();
+    showYouTube(text);
+  });
   drop.ondragover=e=>{e.preventDefault();drop.classList.add('receiving')};
   drop.ondragleave=e=>{if(!drop.contains(e.relatedTarget))drop.classList.remove('receiving')};
   drop.ondrop=e=>{
@@ -380,7 +406,7 @@ const mediaStudio=(()=>{
     const file=e.dataTransfer.files[0];
     if(file){choose(file);return}
     const value=(e.dataTransfer.getData('text/uri-list')||e.dataTransfer.getData('text/plain')).trim();
-    if(value)showYouTube(value.slice(0,1024));
+    if(value && value.length<=2048)showYouTube(value);
   };
   $('mediaRotate').onclick=()=>{turn=(turn+1)%4;[panX,panY]=[-panY,panX];adjust()};
   $('mediaReset').onclick=()=>{reset();adjust()};
@@ -597,5 +623,5 @@ const mediaStudio=(()=>{
       }
     }catch{container.textContent=storageError().message}
   }
-  return {localize,sync,stop,list,choose,fromTab,savedVideo,reopen};
+  return {localize,sync,stop,list,choose,fromTab,savedVideo,reopen,openDirect};
 })();

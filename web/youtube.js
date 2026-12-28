@@ -1,5 +1,5 @@
-// YouTube opens in the user's browser. No player embeds, remote fetches,
-// platform credentials or capture permissions pass through the device.
+// Link previews, video decoding and the tab picker run in this browser.
+// Only the converted RGB frames are sent to the device on request.
 'use strict';
 const youtubeStudio=(()=>{
   const box=$('youtubeEditor'),input=$('ytInput'),link=$('ytOpen'),feed=$('ytFeed');
@@ -7,7 +7,7 @@ const youtubeStudio=(()=>{
   const supported=()=>window.isSecureContext && typeof navigator.mediaDevices?.getDisplayMedia==='function';
   const full=()=>({x:0,y:0,w:1,h:1});
   let session=null,recording=null,drag=null,region=full(),source=null;
-  let opened=false,matched=null;
+  let opened=false,matched=null,pending=null,autoNext=false;
 
   function seconds(text){
     if(!text)return 0;
@@ -33,6 +33,15 @@ const youtubeStudio=(()=>{
       const yt=['www.youtube.com','youtube.com','m.youtube.com','music.youtube.com'].includes(host);
       const short=['youtu.be','www.youtu.be'].includes(host);
       const embed=['www.youtube-nocookie.com','youtube-nocookie.com'].includes(host);
+      // The authorized file stays in the user's browser. A page URL is not
+      // a media URL. Do not treat platform watch pages as linked files.
+      if(!yt&&!short&&!embed&&parsed.protocol==='https:'&&/\.(mp4|webm|m4v|mov)$/i.test(parsed.pathname)&&
+          /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/.test(host)&&parsed.origin!==location.origin&&
+          !/(^|\.)(localhost|local|internal|home|invalid|youtube\.com|youtu\.be|youtube-nocookie\.com|googlevideo\.com)$/.test(host)){
+        const time=seconds(parsed.searchParams.get('t')||new URLSearchParams(parsed.hash.slice(1)).get('t'));
+        parsed.hash='';
+        return {url:parsed,direct:true,time};
+      }
       let id;
       if(short)id=path.slice(1);
       else if(yt&&path==='/watch')id=parsed.searchParams.get('v');
@@ -46,45 +55,120 @@ const youtubeStudio=(()=>{
       return {url,id,time};
     }catch{return null}
   }
-  function lookup(){
+  function cancelLookup(){
+    if(!pending)return;
+    clearTimeout(pending.timer);
+    pending.controller.abort();
+    pending=null;
+  }
+  function videoHint(ready){
+    const time=source.time?' · '+tr('od ','start at ')+duration(source.time):'';
+    const title=ready?tr('Podgląd YouTube','YouTube preview'):tr('Rozpoznano link','Video link recognized');
+    return title+time+tr('. YouTube udostępnia miniaturę. Aby wczytać 10 sekund filmu, użyj własnego źródła poniżej.',
+      '. YouTube provides a thumbnail. To load 10 seconds of video, use your own source below.');
+  }
+  async function resolveLink(wanted,automatic,job){
+    const {signal}=job.controller;
+    const valid=()=>!signal.aborted&&pending===job&&source===wanted&&!box.hidden&&!session;
+    if(!valid())return;
+    if(wanted.direct){
+      try{
+        await mediaStudio.openDirect(wanted.url,wanted.time,signal);
+      }catch{
+        if(!valid())return;
+        $('ytRetry').hidden=false;
+        $('ytHint').classList.add('error');
+        $('ytHint').classList.remove('ready');
+        put('ytHint',tr('Nie można odczytać tego filmu. Potrzebny jest bezpośredni adres HTTPS do MP4 lub WebM z dostępem CORS. Możesz też wybrać plik.',
+          'Could not read the video. Use an HTTPS link to an MP4 or WebM file that allows cross-origin access, or choose a file.'));
+      }
+      return;
+    }
+    const row=await mediaStudio.savedVideo(wanted.id).catch(()=>null);
+    if(!valid())return;
+    if(row){
+      matched=row;
+      $('ytSaved').title=row.name;
+      $('ytSaved').hidden=false;
+      put('ytHint',tr('✓ W Projektach jest zapisany fragment ','✓ Saved in Designs · ')+row.name);
+      steps();
+      if(automatic){
+        try{await mediaStudio.reopen(row,valid)}
+        catch(e){if(valid())message(e.message)}
+      }
+      return;
+    }
+    // Ask only for public metadata. Never use HTML or URLs from oEmbed.
+    const endpoint=new URL('https://www.youtube.com/oembed');
+    endpoint.searchParams.set('url','https://www.youtube.com/watch?v='+wanted.id);
+    endpoint.searchParams.set('format','json');
+    job.timer=setTimeout(()=>{
+      if(!valid())return;
+      put('ytHint',videoHint(false));
+      cancelLookup();
+    },7000);
+    try{
+      const response=await fetch(endpoint,{signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
+      if(!response.ok)throw Error();
+      const info=await response.json();
+      if(!valid())return;
+      if(typeof info.title!=='string'||!info.title.trim())throw Error();
+      put('ytName',info.title.slice(0,200));
+      put('ytAuthor',typeof info.author_name==='string'?info.author_name.slice(0,120):'');
+      const poster=$('ytThumb');
+      poster.hidden=false;
+      poster.onerror=()=>{poster.hidden=true};
+      poster.src='https://i.ytimg.com/vi/'+wanted.id+'/mqdefault.jpg';
+      $('ytCard').href=wanted.url.href;
+      $('ytCard').hidden=false;
+      put('ytHint',videoHint(true));
+    }catch{
+      if(valid())put('ytHint',tr('Podgląd YouTube jest niedostępny. Sprawdź link lub wybierz swój plik.',
+        'YouTube preview unavailable. Check the link or choose your own file.'));
+    }finally{clearTimeout(job.timer)}
+  }
+  function lookup(automatic=false){
+    cancelLookup();
     source=destination(input.value);
     matched=null;
-    $('ytSaved').hidden=true;
+    $('ytSaved').hidden=$('ytRetry').hidden=$('ytCard').hidden=true;
+    $('ytThumb').removeAttribute('src');
+    $('ytCard').removeAttribute('href');
     const invalid=!source&&!!input.value.trim();
     input.setAttribute('aria-invalid',String(invalid));
     $('ytHint').classList.toggle('error',invalid);
+    $('ytHint').classList.toggle('ready',!!(source?.id||source?.direct));
+    link.hidden=!!source?.direct;
     link.setAttribute('aria-disabled',String(!source));
-    if(source)link.href=source.url.href;
+    if(source&&!source.direct)link.href=source.url.href;
     else link.removeAttribute('href');
     put('ytTitle',source?.query?tr('Szukaj w YouTube','Search on YouTube'):tr('Otwórz w YouTube','Open on YouTube'));
-    $('ytHint').classList.toggle('ready',!!source?.id);
-    const hint=invalid?tr('Wklej prawidłowy link do filmu YouTube lub wpisz hasło.','Enter a YouTube video link or a search term.'):
-      source?.id?tr('✓ Rozpoznano link','✓ Video link recognized')+
-        (source.time?' · '+tr('od ','start at ')+duration(source.time):'')+
-        (supported()?tr('. Otwórz film, uruchom go i wróć tutaj.','. Open the video, press play, then come back here.'):
-          tr('. Aby wysłać obraz na zegar, wybierz plik w kroku 2.','. Choose your file in step 2 to send it to the clock.')):
-      source?.query?tr('Wyniki otworzą się w nowej karcie.','Results open in a new tab.'):
-      tr('Możesz wkleić link do filmu, Shorts lub transmisji, również z czasem startu.',
-        'Works with videos, Shorts, live streams and timestamped links.');
+    let hint=tr('Link HTTPS do MP4 lub WebM wczyta 10 sekund filmu. Link YouTube otworzy podgląd lub zapisany klip.',
+      'An HTTPS link to MP4 or WebM loads 10 seconds. A YouTube link opens a preview or a saved clip.');
+    if(invalid)hint=tr('Wklej prawidłowy link do filmu YouTube, MP4 lub WebM.','Enter a valid YouTube, MP4 or WebM link.');
+    else if(source?.query)hint=tr('Wyniki otworzą się w nowej karcie.','Results open in a new tab.');
+    else if(source?.id)hint=tr('✓ Rozpoznano link · Wczytuję podgląd…','✓ Video link recognized · Loading preview…');
+    else if(source?.direct){
+      hint=automatic?tr('Wczytuję 10 sekund filmu…','Loading 10 seconds of video…'):
+        tr('Bezpośredni link do filmu.','Direct video link.');
+      $('ytRetry').hidden=automatic;
+    }
     put('ytHint',hint);
     steps();
-    const wanted=source;
-    if(source?.id)mediaStudio.savedVideo(source.id).then(row=>{
-      if(source!==wanted||!row||box.hidden)return;
-      matched=row;
-      $('ytSaved').hidden=false;
-      $('ytSaved').title=row.name;
-      put('ytHint',tr('✓ W Projektach jest zapisany fragment ','✓ Saved in Designs · ')+row.name);
-      steps();
-    }).catch(()=>{});
+    if((source?.id||source?.direct&&automatic)&&!box.hidden&&!session){
+      const job=pending={controller:new AbortController()};
+      const wanted=source;
+      job.timer=setTimeout(()=>resolveLink(wanted,automatic,job),automatic?380:100);
+    }
   }
   function steps(){
     const first=!opened&&!matched&&(!source?.id||supported());
     link.parentElement.classList.toggle('current',first&&!matched);
     $('ytShare').parentElement.classList.toggle('current',!first&&!matched);
-    $('ytShare').className=first||matched?'subtle':'primary';
+    $('ytQuick').className=first||matched?'subtle':'primary';
+    $('ytShare').className='subtle';
     $('ytFileButton').className=supported()||matched?'subtle':'primary';
-    put('ytNext',supported()?tr('Wybierz kartę z filmem','Share the video tab'):
+    put('ytNext',supported()?tr('Wczytaj obraz z karty lub pliku','Load from a tab or file'):
       tr('Wybierz film z galerii','Choose from your gallery'));
   }
   function message(text=''){
@@ -103,9 +187,9 @@ const youtubeStudio=(()=>{
     return {fps,total:length*fps};
   }
   function localize(){
-    input.placeholder=tr('Wklej link lub wpisz hasło','Paste a link or type a topic');
-    lookup();timing();
-    $('ytShare').hidden=$('ytShareInfo').hidden=!supported();
+    input.placeholder=tr('YouTube, MP4, WebM lub hasło','YouTube, MP4, WebM or search');
+    lookup(autoNext);autoNext=false;timing();
+    $('ytQuick').hidden=$('ytShare').hidden=$('ytShareInfo').hidden=!supported();
     $('ytNoShare').hidden=supported();
   }
   function sync(){
@@ -153,8 +237,9 @@ const youtubeStudio=(()=>{
   };
   $('ytReset').onclick=()=>setArea(full());
   $('ytFPS').onchange=$('ytSeconds').oninput=timing;
-  input.oninput=()=>{opened=false;message();lookup()};
-  link.onclick=()=>{if(source){opened=true;steps()}};
+  input.oninput=()=>{opened=false;message();lookup(true)};
+  $('ytRetry').onclick=()=>lookup(true);
+  $('ytCard').onclick=link.onclick=()=>{if(source){opened=true;steps()}};
   $('ytSaved').onclick=async()=>{
     const row=matched;
     if(!row)return;
@@ -162,16 +247,21 @@ const youtubeStudio=(()=>{
     catch(e){message(e.message)}
   };
   input.onkeydown=e=>{
-    if(e.key==='Enter'&&!e.isComposing){e.preventDefault();lookup();if(source)link.click()}
+    if(e.key==='Enter'&&!e.isComposing){
+      e.preventDefault();
+      if(source?.query)link.click();
+      else if(source)lookup(true);
+    }
   };
-  $('ytFileButton').onclick=()=>$('ytFile').click();
+  $('ytFileButton').onclick=()=>{cancelLookup();if(source?.direct)$('ytRetry').hidden=false;$('ytFile').click()};
   $('ytFile').onchange=e=>{
     const file=e.target.files[0];e.target.value='';
     if(file)mediaStudio.choose(file,source?.time||0,true,source?.id);
   };
   function show(value){
     box.hidden=false;opened=false;
-    if(value!=null)input.value=value;
+    autoNext=value!=null;
+    if(autoNext)input.value=value;
     message();sync();
   }
   function discard(){
@@ -190,6 +280,7 @@ const youtubeStudio=(()=>{
   }
   function hide(){
     box.hidden=true;
+    cancelLookup();
     release();
   }
   $('ytStop').onclick=()=>release();
@@ -203,8 +294,11 @@ const youtubeStudio=(()=>{
       if(session===current)release(tr('Minął czas podglądu. Wybierz kartę ponownie.','Preview timed out. Share the tab again.'));
     },120000);
   }
-  $('ytShare').onclick=async()=>{
+  $('ytQuick').onclick=()=>share(true);
+  $('ytShare').onclick=()=>share(false);
+  async function share(instant){
     if(!supported()||session)return;
+    cancelLookup();
     const current=session={};
     const options={
       video:{displaySurface:'browser',cursor:'never',frameRate:{ideal:30,max:30}},
@@ -233,7 +327,11 @@ const youtubeStudio=(()=>{
       if(session!==current)return;
       if(!feed.videoWidth||!feed.videoHeight||track.readyState==='ended')throw Error('No video');
       current.ready=true;setArea(full());message();sync();
-      $('ytRecord').focus({preventScroll:true});
+      if(instant){
+        $('ytFPS').value='15';$('ytSeconds').value='10';
+        timing();
+        capture(false);
+      }else $('ytRecord').focus({preventScroll:true});
       $('ytActive').scrollIntoView({block:'nearest'});
     }catch(e){
       if(session!==current)return;
@@ -243,7 +341,7 @@ const youtubeStudio=(()=>{
         tr('Nie udało się otworzyć podglądu. Wybierz własny plik wideo.',
           'Could not open the preview. Choose your own video file.'));
     }
-  };
+  }
 
   // Keep the editable crop in memory only. Limit each raster to 192²
   // pixels so even a 300-frame capture fits in 42.2 MiB of RGBA data.

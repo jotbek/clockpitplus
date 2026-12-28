@@ -62,7 +62,10 @@ struct PlaybackChange {
         if(select)a.choose(settings.id);
         a.settings=std::move(settings);
         if(stop_clip)a.clip.reset();
-        if(pulse)++a.trigger;
+        if(pulse){
+            ++a.trigger;
+            a.effectRemaining=moduleFor(a.settings.id)->duration_ms;
+        }
         if(reschedule)a.plan();
     }
 };
@@ -99,10 +102,9 @@ PlaybackChange prepare(Settings s,const J& j,int maxBrightness) {
         }
     }
     const std::string action=j.value("action","");
+    const bool pulse=!action.empty() && action==moduleFor(s.id)->action;
     check(action.empty() || action=="next" || action=="prev" || action=="restart" ||
-          action=="stop_studio" || (action=="portal" && s.id=="pulsar") ||
-          (action=="boost" && s.id=="tunnel") ||
-          (action=="sparkle" && s.id=="santree"));
+          action=="stop_studio" || pulse);
     const bool step=action=="next" || action=="prev";
     if(step){
         // Manual navigation uses the full catalogue, including device pages.
@@ -115,8 +117,7 @@ PlaybackChange prepare(Settings s,const J& j,int maxBrightness) {
     const bool select=j.contains("id") || step || action=="restart";
     const bool reschedule=select || action=="stop_studio" || j.contains("slideshow") ||
                           j.contains("playlist") || j.contains("paused") || j.contains("power");
-    return {std::move(s),select,action=="stop_studio",
-            action=="portal" || action=="boost" || action=="sparkle",reschedule};
+    return {std::move(s),select,action=="stop_studio",pulse,reschedule};
 }
 unsigned hex(char c){
     if(c>='0'&&c<='9')return c-'0';
@@ -157,6 +158,7 @@ std::shared_ptr<Clip> studio(const J& j){
 J state(App&a,bool proxy) {
     std::unique_lock<std::mutex> g(a.guard);
     auto cfg=a.settings;
+    const int effectRemaining=a.effectRemaining;
     const int maxBrightness=a.maxBrightness;
     auto m=a.metrics;
     auto s=a.stats;
@@ -174,9 +176,11 @@ J state(App&a,bool proxy) {
     out["studio_remaining"]=left;
     out["studio_frames"]=frames;
     out["studio_fps"]=fps;
+    out["effect_remaining_ms"]=effectRemaining;
     out["modules"]=J::array();
     for(auto& d:modules)out["modules"].push_back({{"id",d.id},{"pl",d.pl},{"en",d.en},
-                                                   {"group",d.group},{"action",d.action}});
+        {"group",d.group},{"action",d.action},
+        {"effect",{{"en",d.action_en},{"pl",d.action_pl},{"ms",d.duration_ms}}}});
     out["stats"]={{"fps",s.fps},{"scan_hz",a.simulate?J(nullptr):J(s.scan_hz)},
         {"render_ms",s.render_ms},{"cpu_pct",m.cpu_pct},{"cpu_mhz",m.cpu_mhz},
         {"temp_c",m.temp_c},{"ram_used_mb",m.ram_used_mb},{"ram_total_mb",m.ram_total_mb},
@@ -240,7 +244,10 @@ void serve(App& a,int port,const std::string& state_file) {
     server.set_read_timeout(6,0);server.set_write_timeout(6,0);
     server.set_default_headers({{"Cache-Control","no-store"},{"X-Content-Type-Options","nosniff"},
         {"X-Frame-Options","DENY"},{"Referrer-Policy","no-referrer"},
-        {"Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}});
+        {"Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; "
+         "connect-src 'self' https://www.youtube.com/oembed; "
+         "img-src 'self' data: blob: https://i.ytimg.com/vi/; media-src 'self' blob: https:; "
+         "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}});
     server.set_pre_routing_handler([&](const Req& q,Res& r){
         using Result=httplib::Server::HandlerResponse;
         const std::string host=q.get_header_value("Host"),from=q.get_header_value("Origin");

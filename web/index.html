@@ -77,7 +77,7 @@
       </div>
       <div class="row track">
         <div><h1 id="now">Clockpit+</h1><p id="subtitle">64 × 64 LED</p></div>
-        <button id="effect" class="tinted end" data-device hidden><i data-icon="bolt"></i><span></span></button>
+        <button id="effect" class="tinted end" data-device hidden><i data-icon="bolt"></i><span></span><b id="effectTime" aria-hidden="true"></b></button>
         <button class="iconBtn" id="saveScene" data-icon="scenes" data-label="Zapisz scenę|Save scene"></button>
       </div>
       <div class="transport row">
@@ -202,29 +202,35 @@
           <p data-pl="Ustaw kadr i kolory albo wytnij pętlę do 30 sekund. Na matrycę trafią tylko klatki 64 × 64 bez dźwięku.">Frame a photo, tune the colors or trim a loop up to 30 seconds. Only silent 64 × 64 frames go to the clock.</p>
           <div class="row wrap" id="mediaSources">
             <button class="primary" id="pickMedia"><i data-icon="upload"></i><span data-pl="Wybierz zdjęcie lub film">Choose photo or video</span></button>
-            <button class="subtle" id="openYouTube"><i data-icon="video"></i>YouTube</button>
+            <button class="subtle" id="openYouTube"><i data-icon="video"></i><span data-pl="YouTube lub link">YouTube or link</span></button>
           </div>
-          <small data-pl="Możesz też upuścić plik lub link do YouTube.">You can also drop a file or a YouTube link here.</small>
+          <small data-pl="Wklej link do własnego MP4 lub WebM, żeby wczytać 10 sekund filmu. Link YouTube otwiera podgląd lub zapisany klip.">Paste a direct MP4 or WebM link to load 10 seconds. YouTube links open a preview or a saved clip.</small>
         </div>
       </div>
       <article class="card" id="youtubeEditor" hidden>
         <div class="row">
-          <h2><i data-icon="video"></i>YouTube</h2>
+          <h2><i data-icon="video"></i><span data-pl="YouTube lub link">YouTube or link</span></h2>
           <button class="iconBtn end" id="ytClose" data-icon="close" data-label="Wróć do edytora|Back to editor"></button>
         </div>
         <div id="ytSteps">
           <div class="stack">
-            <h3><span>1</span><label for="ytInput" data-pl="Znajdź i otwórz film">Find and open a video</label></h3>
-            <input id="ytInput" type="search" autocomplete="off" spellcheck="false" maxlength="1024" enterkeyhint="go" aria-describedby="ytHint">
+            <h3><span>1</span><label for="ytInput" data-pl="Wklej link albo wyszukaj film">Paste a link or search</label></h3>
+            <input id="ytInput" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2048" enterkeyhint="go" aria-describedby="ytHint">
+            <a id="ytCard" hidden target="_blank" rel="noopener noreferrer">
+              <img alt="" id="ytThumb" crossorigin="anonymous" referrerpolicy="no-referrer">
+              <span><small>YouTube</small><strong id="ytName"></strong><small id="ytAuthor"></small></span>
+            </a>
             <p id="ytHint" aria-live="polite"></p>
+            <button id="ytRetry" hidden class="primary" data-pl="Wczytaj film z linku">Load linked video</button>
             <a class="subtle" id="ytOpen" target="_blank" rel="noopener noreferrer"><i data-icon="external"></i><span id="ytTitle"></span></a>
             <button id="ytSaved" hidden class="primary"><i data-icon="folder"></i><span data-pl="Wczytaj zapisany fragment">Load saved clip</span></button>
           </div>
           <div class="stack">
             <h3><span>2</span><span id="ytNext"></span></h3>
-            <p id="ytShareInfo" data-pl="Wróć tutaj, gdy film już gra. Kliknij poniżej i w oknie przeglądarki wybierz kartę z filmem.">With the video playing, come back here. Click below, then select the video tab in the browser picker.</p>
+            <p id="ytShareInfo" data-pl="Uruchom swój film, wróć tutaj i wybierz kartę z filmem. Możesz nagrać 10 sekund albo wcześniej ustawić kadr.">Play your video, come back here and pick its tab. Capture 10 seconds or adjust the crop first.</p>
+            <button class="primary" id="ytQuick"><i data-icon="video"></i><span data-pl="Wybierz kartę i nagraj 10 s">Share tab and capture 10 s</span></button>
             <button class="primary" id="ytShare"><i data-icon="layers"></i><span data-pl="Wybierz kartę">Share a tab</span></button>
-            <p id="ytNoShare" hidden data-pl="Ten telefon nie przekaże filmu z samego linku. Wybierz z galerii własny film lub dozwolone nagranie ekranu. Na komputerze możesz wybrać kartę w Chrome lub Edge.">This browser cannot send a video from a link alone. Pick your own video or an authorized screen recording from your gallery. Desktop Chrome or Edge can share a tab.</p>
+            <p id="ytNoShare" hidden data-pl="Studio wczyta do 10 sekund z Twojego filmu. Możesz też wkleić bezpośredni adres MP4 lub WebM w polu powyżej.">Studio loads up to 10 seconds from your video. You can also paste a direct MP4 or WebM link above.</p>
             <button class="subtle" id="ytFileButton"><i data-icon="upload"></i><span data-pl="Wybierz film lub nagranie">Choose video or recording</span></button>
             <input id="ytFile" type="file" accept="video/*,.mov,.webm,.mp4,.m4v" hidden>
           </div>
@@ -252,7 +258,7 @@
               </div>
               <div class="slider">
                 <label for="ytSeconds" data-pl="Długość">Length</label>
-                <input id="ytSeconds" type="range" min="1" max="20" value="5">
+                <input id="ytSeconds" type="range" min="1" max="20" value="10">
                 <output id="ytLength" for="ytSeconds"></output>
               </div>
               <p id="ytCount"></p>
@@ -268,7 +274,7 @@
           </div>
         </div>
         <p id="ytMessage" role="status" hidden></p>
-        <p class="ytPrivacy" data-pl="Używaj materiałów, które możesz udostępniać. Link otwiera YouTube. Studio nie pobiera filmu z serwisu. Na zegar trafią tylko zatwierdzone klatki 64 × 64 bez dźwięku.">Use videos you have permission to share. Links open YouTube without downloading a file. Only the silent 64 × 64 frames you approve go to the clock.</p>
+        <p class="ytPrivacy" data-pl="Używaj własnych lub dozwolonych filmów. Przeglądarka pobiera podgląd z YouTube albo otwiera plik pod podanym adresem. Zegar dostaje wyłącznie zatwierdzone klatki 64 × 64 bez dźwięku.">Use your own or authorized videos. Your browser requests the preview from YouTube or opens the linked file. Only the silent 64 × 64 frames you approve go to the clock.</p>
       </article>
       <p role="alert" id="mediaError" hidden></p>
       <div class="row wrap" id="ytReview" hidden>

@@ -68,12 +68,12 @@ bool cornerScene(const std::string& id){
 }
 }
 
-ClockBounds drawClock(Frame& f,const std::tm& time,const std::string& id,const ClockStyle& style){
+ClockBounds drawClock(Frame& f,const std::tm& time,const std::string& id,const ClockStyle& style,bool keepBackground){
     const bool alone=id=="clock",autoPlace=style.layout=="auto";
     const bool split=autoPlace && cornerScene(id);
     const int size=style.size?style.size:(alone && style.layout!="inline"?4:split?2:3);
     const Font d=dimensions(style.font,std::clamp(size,1,4));
-    if(alone)f.clear();
+    if(alone&&!keepBackground)f.clear();
     const Frame base=f;
     Face face{f,base,style,d};
     const Color hours=alone?Color(45,115,255):Color(105,220,255);

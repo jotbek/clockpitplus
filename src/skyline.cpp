@@ -1,4 +1,4 @@
-#include "graphics.hpp"
+#include "light.hpp"
 
 namespace cp {
 namespace {
@@ -219,6 +219,40 @@ void river(Frame& f, float t) {
         }
     }
 }
+void finale(Frame& f,float t) {
+    float fade=fx::envelope(t);
+    fx::dim(f,1-.66f*fade);
+    for (int i=0;i<5;++i) {
+        float age=t-.93f-.18f*std::abs(i-2);
+        if (age>=-.92f && age<2.8f)
+            burst(f,{5+i*13,12+std::abs(i-2)*5,10,39+61*i,palm},42+i,age,0);
+    }
+    // The heart is a shell of individual sparks, with drag and gravity
+    // applied to the entire formation. Draw it before the river mirror.
+    const float age=t-1.6f;
+    if (age>=-.92f && age<0) burst(f,{32,14,18,330,peony},90,age,0);
+    if (age>0) {
+        for (int i=0;i<80;i++) {
+            const float a=i*tau/80, s=std::sin(a);
+            float vx=17*s*s*s;
+            float vy=-13*std::cos(a)+5*std::cos(2*a)+2*std::cos(3*a)+std::cos(4*a);
+            for (int tail=0;tail<5;tail++) {
+                float v=age-tail*.032f;
+                if (v<=0) break;
+                float size=1.12f*(1-std::exp(-2.6f*v));
+                float x=31.5f+vx*size,y=14+vy*size+1.86f*v*v;
+                float light=fx::unit(2.6f-v)*(.78f+.22f*std::cos(i*4+v*11));
+                auto c=tail ? Color(236,19,88) : Color(255,151,134);
+                fx::dot(f,x,y,c,(tail?.43f-tail*.07f:1.55f)*light);
+            }
+        }
+    }
+    for (int i=0;i<4;i++) {
+        float age=t-3.19f-.17f*(i%2);
+        if (age>=-.92f)
+            burst(f,{7+16*i,14+(i%2)*4,13,i%2?186:42,willow},77+i,age,0);
+    }
+}
 } // namespace
 
 void skyline(Frame& f, const Input& in) {
@@ -243,6 +277,7 @@ void skyline(Frame& f, const Input& in) {
             burst(f,{x,19,8,shell.hue+122,palm},index+71,age-.48f,0);
         }
     }
+    if (in.boost_ms>=0) finale(f,in.boost_ms*.001f);
     buildings(f,t);
     river(f,t);
 }

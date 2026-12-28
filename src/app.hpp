@@ -11,37 +11,41 @@
 
 namespace cp {
 using Time = std::chrono::steady_clock;
-struct Module { const char *id,*pl,*en,*group,*action; };
-inline constexpr Module modules[]={
-    {"clock","Zegar","Clock","classic",""},
-    {"fireplasma","Ognista plazma","Fire plasma","classic",""},
-    {"gameoflife","Gra w życie","Game of Life","classic",""},
-    {"donut","Torus 3D","Donut","classic",""},
-    {"spiral","Spirala","Spiral","classic",""},
-    {"matrixrain","Cyfrowy deszcz","Matrix rain","classic",""},
-    {"bounce","Odbicia","Bounce","classic",""},
-    {"colorvortex","Kolorowy wir","Color vortex","classic",""},
-    {"lava","Lawa","Lava","classic",""},
-    {"fireplace","Kominek","Fireplace","classic",""},
-    {"rainbow","Tęcza","Rainbow","classic",""},
-    {"maze","Labirynt","Maze","classic",""},
-    {"santree","Choinka 3D","Christmas tree 3D","classic","sparkle"},
-    {"mandelbrot","Mandelbrot","Mandelbrot","classic",""},
-    {"daycycle","Cykl dnia","Day cycle","classic",""},
-    {"pulsar","Pulsar 3D","Pulsar 3D","classic","portal"},
-    {"tunnel","Tunel 3D","Tunnel 3D","classic","boost"},
-    {"aurora","Zorza polarna","Northern lights","plus",""},
-    {"terrain","Lot nad górami","Terrain flight","plus",""},
-    {"eclipse","Czarna dziura","Black hole","plus",""},
-    {"reef","Meduza","Jellyfish","plus",""},
-    {"skyline","Noc nad miastem","Fireworks over the city","plus",""},
-    {"telemetry","Device stats","Device stats","device",""},
-    {"networkaddress","Adres sieciowy","Network address","device",""}
+struct Module {
+    const char *id,*pl,*en,*group,*action,*action_en,*action_pl;
+    int duration_ms=5000;
 };
-inline bool known(const std::string& id) {
-    for (auto &m:modules) if(id==m.id) return true;
-    return false;
+inline constexpr Module modules[]={
+    {"clock","Zegar","Clock","classic","dial","Star dial","Gwiezdna tarcza"},
+    {"fireplasma","Ognista plazma","Fire plasma","classic","phoenix","Phoenix","Feniks"},
+    {"gameoflife","Gra w życie","Game of Life","classic","gliders","Gliders","Szybowce"},
+    {"donut","Torus 3D","Donut","classic","link","Link rings","Połącz pierścienie"},
+    {"spiral","Spirala","Spiral","classic","bloom","Bloom","Rozkwit"},
+    {"matrixrain","Cyfrowy deszcz","Matrix rain","classic","decode","Decode","Odkoduj"},
+    {"bounce","Odbicia","Bounce","classic","multiball","Multiball","Więcej kul"},
+    {"colorvortex","Kolorowy wir","Color vortex","classic","kaleido","Kaleidoscope","Kalejdoskop"},
+    {"lava","Lawa","Lava","classic","globules","Lava lamp","Lampa lawowa"},
+    {"fireplace","Kominek","Fireplace","classic","bluefire","Blue flame","Błękitny ogień"},
+    {"rainbow","Tęcza","Rainbow","classic","prism","Prism","Pryzmat"},
+    {"maze","Labirynt","Maze","classic","trace","Trace path","Pokaż drogę"},
+    {"santree","Choinka 3D","Christmas tree 3D","classic","sparkle","Light show","Rozświetl"},
+    {"mandelbrot","Mandelbrot","Mandelbrot","classic","julia","Julia set","Zbiór Julii"},
+    {"daycycle","Cykl dnia","Day cycle","classic","timelapse","Fast day","Cała doba"},
+    {"pulsar","Pulsar 3D","Pulsar 3D","classic","portal","Open portal","Otwórz portal",7700},
+    {"tunnel","Tunel 3D","Tunnel 3D","classic","boost","Boost","Boost",4000},
+    {"aurora","Zorza polarna","Northern lights","plus","meteors","Meteors","Meteory"},
+    {"terrain","Lot nad górami","Terrain flight","plus","gates","Fly gates","Przelot"},
+    {"eclipse","Czarna dziura","Black hole","plus","quasar","Quasar","Kwazar"},
+    {"reef","Meduza","Jellyfish","plus","shoal","Fish school","Ławica"},
+    {"skyline","Noc nad miastem","Fireworks over the city","plus","finale","Finale","Finał"},
+    {"telemetry","Device stats","Device stats","device","vitals","Vitals","Vitals"},
+    {"networkaddress","Adres sieciowy","Network address","device","beacon","Beacon","Sygnał"}
+};
+inline const Module* moduleFor(const std::string& id) {
+    for (const auto& m:modules) if(id==m.id) return &m;
+    return nullptr;
 }
+inline bool known(const std::string& id) {return moduleFor(id)!=nullptr;}
 struct Settings {
     std::string id="tunnel";
     int brightness=255, rotation=0,slideshow=0;
@@ -81,6 +85,7 @@ struct App {
     bool simulate=false,hardware_pwm=false;
     int maxBrightness=255;
     unsigned generation=1,trigger=0;
+    int effectRemaining=0;
     Time::time_point next_slide{};
     std::atomic<bool> stop{false};
     void choose(const std::string& id);

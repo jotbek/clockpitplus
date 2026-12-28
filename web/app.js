@@ -343,6 +343,24 @@ function tick() {
   put('deviceTime',time);
   if(showActive())put('remaining',duration(Math.max(0,Math.ceil(state.studio_remaining-elapsed))));
 }
+function syncEffect(){
+  const module=current(),effect=module?.effect,node=$('effect'),bar=$('effectTime');
+  node.hidden=!module?.action||showActive();
+  node.disabled=!online||state.paused||!state.power||!state.brightness;
+  for(const a of bar.getAnimations?.()||[])a.cancel();
+  if(node.hidden)return;
+  const name=effect?.[language]||module.action;
+  const remaining=Math.max(0,state.effect_remaining_ms||0);
+  node.querySelector('span').textContent=name;
+  label(node,name+(remaining&&!node.disabled?tr(' · Powtórz',' · Replay'):''));
+  bar.hidden=!remaining||!effect;
+  if(bar.hidden)return;
+  const fraction=Math.min(1,remaining/effect.ms);
+  bar.style.transform='scaleX('+fraction+')';
+  if(bar.animate && !state.paused && state.power && online && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+    bar.animate([{transform:'scaleX('+fraction+')'},{transform:'scaleX(0)'}],
+      {duration:remaining/state.speed,fill:'forwards'});
+}
 function sync() {
   for(const node of all('[data-device]'))node.disabled=!online;
   mediaStudio.sync();
@@ -364,11 +382,7 @@ function sync() {
   put('now',playing);
   document.title=playing+' · Clockpit+';
   document.querySelector('#mini span').textContent=playing;
-  const action=current()?.action;
-  $('effect').hidden=!action||showActive();
-  $('effect').disabled=!online||state.paused||!state.power||!state.brightness;
-  $('effect').querySelector('span').textContent=action==='portal'?tr('Otwórz portal','Open portal'):
-    action==='sparkle'?tr('Rozświetl','Light show'):'Boost';
+  syncEffect();
   pressed($('power'),state.power);
   pressed($('overlay'),state.overlay);
   pressed($('star'),favorites.has(state.id));

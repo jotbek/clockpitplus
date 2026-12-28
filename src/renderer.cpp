@@ -1,6 +1,7 @@
 #include "app.hpp"
 #include "brightness.hpp"
 #include "clockpit_tunnel.hpp"
+#include "light.hpp"
 #include <cstdio>
 #include <cstring>
 #include <string_view>
@@ -110,15 +111,71 @@ void telemetry(Frame& f,std::int64_t ms,const Metrics&m,const Stats&s){
     line(43,more[page],mint);line(52,extra[page],gold);
     for(int i=0;i<9;++i)f.rect(1+i*7,62,6,2,i==page?accent:scale(accent,.18f));
 }
+void vitals(Frame& f,float t,const Metrics& m,const Stats& s) {
+    Frame gauges;
+    const double ram=m.ram_total_mb>0?100*m.ram_used_mb/m.ram_total_mb:NAN;
+    const double readings[]={m.cpu_pct,ram,s.fps};
+    const std::string labels[]={"CPU","RAM","FPS"};
+    const Color colors[]={mint,ice,gold};
+    for(int i=0;i<3;i++){
+        const int cy=10+i*21;
+        const std::string reading=value(readings[i])+(i<2?"%":"");
+        text(gauges,26,cy-8,decode(labels[i]),colors[i]);
+        text(gauges,26,cy+1,decode(reading),{224,239,255});
+        float amount=std::isfinite(readings[i])?fx::unit(readings[i]/(i==2?50:100)):0;
+        amount*=fx::smooth((t-.16f*i)*1.25f);
+        for(int p=0;p<56;p++){
+            float a=(p/55.f-.5f)*5.15f;
+            float x=std::sin(a),y=-std::cos(a);
+            bool on=p<56*amount;
+            fx::dot(gauges,11+9*x,cy+9*y,colors[i],on?1.18f:.21f);
+            fx::dot(gauges,11+8*x,cy+8*y,colors[i],on?.92f:.12f);
+        }
+        if(std::isfinite(readings[i])){
+            float a=(amount-.5f)*5.15f;
+            fx::stroke(gauges,11,cy,11+6*std::sin(a),cy-6*std::cos(a),colors[i],1.2f);
+            fx::glow(gauges,11,cy,2.1f,colors[i]);
+        }
+    }
+    fx::dissolve(f,gauges,fx::envelope(t));
+}
+void beacon(Frame& f,float t,const Metrics& m) {
+    Frame radio;
+    const Color tint=std::isfinite(m.wifi_dbm)?mint:gold;
+    const float sweep=t*2.7f;
+    for(int i=0;i<3;i++)fx::ring(radio,31.5f,24,7+i*8,7+i*8,tint,.38f);
+    for(int i=0;i<30;i++){
+        float a=sweep-i*.032f;
+        fx::stroke(radio,31.5f,24,31.5f+23*std::cos(a),24+23*std::sin(a),tint,
+                   i?.16f*(1-i/30.f):1.4f);
+    }
+    for(int i=0;i<3;i++){
+        float p=fx::phase(t*.76f+i/3.f);
+        fx::ring(radio,31.5f,24,25*p,25*p,ice,1.3f*(1-p));
+    }
+    for(int j:{-1,1}){
+        fx::stroke(radio,31.5f,23,31.5f+j*5.5f,38,{207,245,255},1.42f);
+        fx::stroke(radio,31.5f-j*2.5f,30,31.5f+j*4,35,{207,245,255});
+    }
+    fx::glint(radio,31.5f,23,gold,1.45f);
+    center(radio,53,value(m.wifi_dbm)+" DBM",tint);
+    fx::dissolve(f,radio,fx::envelope(t));
+}
 void scene(Frame&f,const Input&in,const Metrics&m,const Stats&s,const std::string&url) {
     f.clear();
     const auto &id=in.id;
     if(id=="clock")return;
-    if(id=="telemetry"){telemetry(f,in.ms,m,s);return;}
+    if(id=="telemetry"){
+        telemetry(f,in.ms,m,s);
+        if(in.boost_ms>=0)vitals(f,in.boost_ms*.001f,m,s);
+        return;
+    }
     if(id=="networkaddress"){
         center(f,5,"CLOCKPIT+",ice);
         ticker(f,url.empty()?m.ip:url,mint,in.ms,23);
-        center(f,51,m.ip.empty()?"OFFLINE":"WI-FI",gold);return;
+        center(f,51,m.ip.empty()?"OFFLINE":"WI-FI",gold);
+        if(in.boost_ms>=0)beacon(f,in.boost_ms*.001f,m);
+        return;
     }
     if(id=="tunnel"){
         static clockpit::Tunnel tunnel;
@@ -171,7 +228,7 @@ void make_thumbs(App& a) {
 void App::plan(){next_slide=Time::now()+seconds(settings.slideshow);}
 void App::choose(const std::string& id){
     settings.id=id;settings.paused=false;settings.power=true;
-    clip.reset();++generation;trigger=0;plan();
+    clip.reset();++generation;trigger=0;effectRemaining=0;plan();
 }
 void App::step(int direction,bool automatic){
     std::vector<std::string> ids;
@@ -186,12 +243,12 @@ void App::step(int direction,bool automatic){
 Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     std::unique_lock<std::mutex> g(app.guard);
     if(app.clip && app.clip->remaining(now)==0){app.clip.reset();app.plan();}
-    if(!app.clip && app.settings.slideshow && app.settings.power && !app.settings.paused &&
+    if(!app.clip && !app.effectRemaining && app.settings.slideshow && app.settings.power && !app.settings.paused &&
        now>=app.next_slide)app.step(1,true);
     auto cfg=app.settings;
     auto clip=app.clip;
     const bool reset=generation!=app.generation;
-    bool pulse=trigger!=app.trigger && app.trigger;
+    bool pulse=(reset || trigger!=app.trigger) && app.trigger;
     generation=app.generation; trigger=app.trigger;
     Metrics metrics=app.metrics;
     Stats stats=app.stats;
@@ -201,6 +258,15 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
         elapsed+=duration<double,std::milli>(now-last).count()*cfg.speed;
     last=now;
     if(pulse)activated=elapsed;
+    int remaining=0,effect=-1;
+    if(activated>=0){
+        const auto age=std::int64_t(elapsed-activated);
+        const int length=moduleFor(cfg.id)->duration_ms;
+        if(age<length){remaining=length-int(age);effect=int(age);}
+        // The original portal sets a new phase for the 16 second pulsar cycle.
+        if(cfg.id=="pulsar")effect=int(age%16000);
+        else if(!remaining)activated=-1;
+    }
     const bool treePWM=pwmCeiling && cfg.id=="santree";
     const bool relight=treePWM && !clip && cfg.brightness!=outputBrightness;
     if(reset || (!cfg.paused && cfg.power && !clip) || (was_studio && !clip) || relight){
@@ -209,13 +275,9 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
         // A paused tree can change exposure without advancing the clock or motion.
         if(relight && cfg.paused && !reset)in.local=localTime;
         else {auto t=std::time(nullptr);localtime_r(&t,&in.local);}
-        if(activated>=0){
-            auto age=std::int64_t(elapsed-activated);
-            if(cfg.id=="tunnel" && age<4000)in.boost_ms=int(age);
-            if(cfg.id=="santree" && age<5000)in.boost_ms=int(age);
-            if(cfg.id=="pulsar")in.boost_ms=int(age%16000);
-        }
+        in.boost_ms=effect;
         scene(raw,in,metrics,stats,app.url);
+        if(effect>=0)reaction(raw,in);
         localTime=in.local;
     }
     was_studio=bool(clip);
@@ -229,10 +291,11 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
         }
     }
     else if(cfg.id=="clock" || (cfg.overlay && cfg.id!="telemetry" && cfg.id!="networkaddress"))
-        drawClock(out,localTime,cfg.id,cfg.clock);
+        drawClock(out,localTime,cfg.id,cfg.clock,true);
     out=rotate(out,cfg.rotation);
     if(!cfg.power)out.clear();
     g.lock();
+    if(generation==app.generation && trigger==app.trigger)app.effectRemaining=remaining;
     app.preview=out;
     app.clockBackground=raw;
     app.clockTime=localTime;

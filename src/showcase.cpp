@@ -1,4 +1,4 @@
-#include "graphics.hpp"
+#include "light.hpp"
 
 namespace cp {
 namespace {
@@ -95,12 +95,35 @@ void mountains(Frame& f) {
     }
 }
 
-void aurora(Frame& f, double t) {
+void meteors(Frame& f, float t) {
+    float fade = fx::envelope(t);
+    for (int i=0; i<20; ++i) {
+        float age = t-i*.214f;
+        if (age<0 || age>1.3f) continue;
+        const float vx = -31-19*fx::random(i+28);
+        const float vy = 35+20*fx::random(i+11);
+        const float cx = 18+66*fx::random(i+17)+vx*age;
+        const float cy = -3+vy*age;
+        Color c = i%3==0 ? Color(255,154,58) : Color(119,205,255);
+        for (int j=0; j<32; ++j) {
+            const float p = j/31.f, k = fade*(1-p)*(1-p);
+            fx::dot(f,cx-vx*p*.49f,cy-vy*p*.49f,c,k*1.65f);
+            if (j%3==1) {
+                float scatter = p*6*(fx::random(j+i)-.5f);
+                fx::dot(f,cx-vx*p*.38f+scatter,cy-vy*p*.38f+scatter,c,k);
+            }
+        }
+        fx::glint(f,cx,cy,c,fade);
+    }
+}
+
+void aurora(Frame& f, double t, int age) {
     for (int y = 0; y < lake; ++y)
         f.rect(0, y, 64, 1, mix(Color(3,3,27), Color(10,80,123), (y*y)/1550.f));
     stars(f, t, 64, 29);
     auroraBand(f, t*.73f + 2.2f, false);
     auroraBand(f, t, true);
+    if (age>=0) meteors(f,age*.001f);
     mountains(f);
 
     // Reflect the finished upper scene. A different wave phase on each
@@ -193,7 +216,37 @@ float elevation(int x, std::int64_t z) {
     return std::min(side*1.29f, 9.5f)*(.75f + .24f*wave + .26f*noise(x,z));
 }
 
-void terrain(Frame& f, double t) {
+void gates(Frame& f, double camera, float center, float eye, float t) {
+    // Keep the feet on the projected road edges as the viewer flies through.
+    const float fade = fx::envelope(t);
+    const double start = camera-3.8*t;
+    const float points[][2]={{-2,0},{-2,4.35f},{-1.08f,5.4f},{1.08f,5.4f},{2,4.35f},{2,0}};
+    for (int i=8; i>=0; --i) {
+        const double z=start+4.9+3.68*i;
+        float d=float(z-camera);
+        if (d<1.6f || d>25) continue;
+        float k = focal/d;
+        float cx = center+(path(z)-path(camera))*k;
+        float light = fade*fx::unit((25-d)*.09f);
+        Color c=hsv(47+i*66+12*t,.9f,1);
+        for (int j=0; j<5; ++j) {
+            float x=cx+k*points[j][0],y=horizon+(eye-points[j][1])*k;
+            float u=cx+k*points[j+1][0],v=horizon+(eye-points[j+1][1])*k;
+            fx::stroke(f,x,y,u,v,c,light*2.f);
+            if (d<8) {
+                fx::stroke(f,x+1,y+1,u+1,v+1,c,light*.63f);
+                fx::glow(f,x,y,3.8f,c,light*.7f);
+            }
+            if (j==2 || j==0 || j==4) {
+                float p=fx::phase(1.38f*t+.21f*i);
+                if (j==4) p=1-p;
+                fx::dot(f,x+(u-x)*p,y+(v-y)*p,{255,246,227},light*1.9f);
+            }
+        }
+    }
+}
+
+void terrain(Frame& f, double t, int age) {
     double camera = 3.8*t;
     float center = 31.5f - .54f*focal*(path(camera+1)-path(camera));
     sunset(f, t, center);
@@ -230,13 +283,14 @@ void terrain(Frame& f, double t) {
         }
         far.swap(near);
     }
+    if (age>=0) gates(f,camera,center,eye,age*.001f);
 }
 
 } // namespace
 
 void showcase(Frame& f, const Input& in) {
     double seconds = in.ms*.001;
-    if (in.id == "aurora") aurora(f, seconds);
-    else if (in.id == "terrain") terrain(f, seconds);
+    if (in.id == "aurora") aurora(f, seconds, in.boost_ms);
+    else if (in.id == "terrain") terrain(f, seconds, in.boost_ms);
 }
 } // namespace cp

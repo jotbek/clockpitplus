@@ -11,6 +11,7 @@ async function test(){
   const browser=await chromium.launch({channel:process.env.CLOCKPIT_TEST_CHANNEL||undefined});
   try {
     const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
+    await context.route(url=>url.origin!==host,r=>r.abort());
     const page=await context.newPage(),errors=[];
     const state=async()=>await (await context.request.get(host+'/api/state')).json();
     assert.equal((await state()).stats.driver,'Simulator');
@@ -90,8 +91,8 @@ async function test(){
     assert.equal(requests.length,0);
     await page.locator('#replaceYouTube').click();
     await page.locator('#ytInput').fill('https://www.youtube.com/watch?v=abcd1234XYZ');
-    await page.locator('#ytSaved').click();
     await page.locator('#ytReview').waitFor();
+    assert.match(await page.locator('#ytSaveTip').innerText(),/latest clip saved/);
     assert.equal(requests.length,0);
     await studio();
     await page.locator('#projects').click();
@@ -106,6 +107,30 @@ async function test(){
     assert(chunks.every(([,length])=>length<=98338&&(length-34)%12288===0));
     await page.locator('#stopStudio').click();
     await page.locator('#showBanner').waitFor({state:'hidden'});
+    assert.equal((await state()).studio_remaining,0);
+    // A cross-origin link can be opened directly when its owner allows
+    // browser access. This recording is shorter than the ten-second default.
+    const film=Buffer.from(sample[1].split(',')[1],'base64');
+    const direct='https://media.example.org/portrait.webm';
+    await context.route(direct,r=>{
+      const req=r.request();
+      assert(!req.headers().referer && !req.headers().cookie);
+      const range=(req.headers().range||'').match(/bytes=(\d+)-(\d*)/);
+      const start=range?Number(range[1]):0;
+      const end=range?.[2]?Math.min(Number(range[2]),film.length-1):film.length-1;
+      const headers={'Access-Control-Allow-Origin':'*','Accept-Ranges':'bytes','Content-Type':'video/webm'};
+      if(range)headers['Content-Range']='bytes '+start+'-'+end+'/'+film.length;
+      return r.fulfill({status:range?206:200,headers,body:film.subarray(start,end+1)});
+    });
+    await studio();
+    await page.locator('#openYouTube').click();
+    await page.locator('#ytInput').fill('https://media.example.org/unavailable.mp4');
+    await page.locator('#ytRetry').waitFor();
+    await page.locator('#ytInput').fill(direct);
+    await page.locator('#ytReview').waitFor();
+    assert.equal(await page.locator('#mediaName').innerText(),'portrait.webm');
+    assert.equal(await page.locator('#mediaDuration').inputValue(),'10');
+    assert.equal(Number(await page.locator('#mediaLength').inputValue()),active.studio_frames);
     assert.equal((await state()).studio_remaining,0);
     assert.deepEqual(errors,[]);
     console.log('PASS  portrait, rotation, video, local save, reload, chunked playback and stop');

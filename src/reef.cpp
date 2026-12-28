@@ -1,4 +1,4 @@
-#include "graphics.hpp"
+#include "light.hpp"
 
 namespace cp {
 namespace {
@@ -145,6 +145,33 @@ struct Swimmer {
     }
 };
 
+void school(Frame& f, float t, float cx, float cy, bool front) {
+    // Two depths swim in opposite directions and bend around the bell.
+    const float direction = front ? 1.f : -1.f;
+    for (int i=0; i<15; ++i) {
+        float p = (t-.104f*i-.05f*fx::random(i+30))*(front?.32f:.3f);
+        if (p<0 || p>1) continue;
+        const float x = 31.5f+direction*(p-.5f)*87;
+        float arc = fx::unit(1-(x-cx)*(x-cx)/1240);
+        float y = cy+direction*(4+16*arc)+3.3f*std::sin(5*p+i*.52f);
+        y += (fx::random(i+8)-.5f)*15;
+        const float tail = std::sin(i+13*t), s = front?1.12f:.77f;
+        const float alpha = fx::envelope(t)*(front?1:.73f);
+        const Color skin = front ? Color(255,131,18) : Color(33,221,255);
+        const Color tip = front ? Color(255,236,133) : Color(156,255,255);
+        const float dx = direction*s, bend = tail*s;
+        for (int wing:{-1,1})
+            fx::stroke(f,x-2*dx,y,x-4.1f*dx,y+bend+wing*1.35f*s,skin,alpha);
+        fx::glow(f,x,y,2.4f*s,skin,alpha*1.85f);
+        fx::stroke(f,x-1.6f*dx,y-.53f*s,x+1.6f*dx,y-.53f*s,tip,alpha*1.1f);
+        fx::dot(f,x+1.9f*dx,y,tip,alpha*1.65f);
+        if (front) {
+            int u=int(std::round(x+.75f*dx)),v=int(std::round(y));
+            f.set(u,v,mix(f.get(u,v),{52,20,19},alpha));
+        }
+    }
+}
+
 } // namespace
 
 void reef(Frame& f, const Input& in) {
@@ -160,7 +187,9 @@ void reef(Frame& f, const Input& in) {
     water(f,t,hero.cx,hero.cy);
     distant(f,t,8 + 2*std::sin(.47*t),20 + 7*std::cos(.41*t),.78f);
     distant(f,t+3,55 + 2*std::cos(.67*t),42 + 7*std::sin(.49*t),.62f);
+    if (in.boost_ms>=0) school(f,in.boost_ms*.001f,hero.cx,hero.cy,false);
     hero.tendrils(f,t);
     hero.bell(f,t);
+    if (in.boost_ms>=0) school(f,in.boost_ms*.001f,hero.cx,hero.cy,true);
 }
 } // namespace cp

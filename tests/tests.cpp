@@ -95,6 +95,76 @@ void new_scenes() {
     }
 }
 
+void interactions() {
+    App app;
+    Renderer renderer(app);
+    hub75::Encoder encoder;
+    hub75::Frame packed;
+    app.hardware_pwm = true;
+    app.metrics.cpu_pct=39; app.metrics.ram_total_mb=416; app.metrics.ram_used_mb=170;
+    app.metrics.wifi_dbm=-49; app.stats.fps=49.9;
+    const auto t=Time::now();
+    const auto onset=t+2050ms;
+    std::set<std::string> actions;
+    for (const auto& m:modules) {
+        std::string id=m.id;
+        check(*m.action && *m.action_en && *m.action_pl && actions.insert(m.action).second,
+              id+" missing or duplicate button");
+        app.choose(id);
+        renderer.render(t,160);
+        renderer.render(onset,160);
+        auto normal=renderer.render(onset+1900ms,160);
+        auto after=renderer.render(onset+milliseconds(m.duration_ms),160);
+        app.choose(id);
+        renderer.render(t,160);
+        ++app.trigger;
+        renderer.render(onset,160);
+        check(app.effectRemaining==m.duration_ms,id+" initial duration");
+        auto active=renderer.render(onset+1900ms,160);
+        int changed=0;
+        for (size_t i=0;i<active.data.size();i+=3) {
+            int diff=0;
+            for (int c=0;c<3;c++)
+                diff+=std::abs(active.data[i+c]-normal.data[i+c]);
+            if (diff>48) ++changed;
+        }
+        check(changed>=32,id+" button did not visibly change the frame");
+        for (int level:{39,255,510}) {
+            encoder.encode(active.data,1900,packed,level,160);
+            check(hub75::valid(packed)&&packed.peak<=80&&packed.pulses>0,id+" effect output");
+        }
+        app.settings.paused=true;
+        check(renderer.render(onset+2900ms,160).data==active.data &&
+              app.effectRemaining==m.duration_ms-1900,id+" frozen action");
+        app.settings.paused=false;
+        auto finished=renderer.render(onset+1000ms+milliseconds(m.duration_ms),160);
+        check(app.effectRemaining==0 && app.settings.id==id,id+" effect end");
+        if (id!="clock" && id!="daycycle" && id!="pulsar")
+            check(after.data==finished.data,id+" did not return to the original timeline");
+        ++app.trigger;
+        renderer.render(onset+10s,160);
+        renderer.render(onset+11s,160);
+        ++app.trigger;
+        renderer.render(onset+11s,160);
+        check(app.effectRemaining==m.duration_ms,id+" replay");
+        app.choose(id);
+        check(!app.effectRemaining && !app.trigger,id+" stale action");
+    }
+    app.settings.playlist={"clock","rainbow"};
+    app.settings.slideshow=5;
+    app.settings.speed=.5;
+    app.choose("clock");
+    app.next_slide=t+5s;
+    renderer.render(t);
+    ++app.trigger;
+    renderer.render(t+4s);
+    renderer.render(t+6s);
+    check(app.settings.id=="clock" && app.effectRemaining==4000,"slideshow interrupted a slow action");
+    renderer.render(t+14s);
+    renderer.render(t+14020ms);
+    check(app.settings.id=="rainbow" && !app.effectRemaining,"slideshow did not resume");
+}
+
 void flights() {
     App app;
     Renderer renderer(app);
@@ -654,6 +724,7 @@ void panel() {
 int self_test() {
     try {
         collection();
+        interactions();
         flights();
         controls();
         clock_styles();

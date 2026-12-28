@@ -138,6 +138,9 @@ class SimulatorAPI(unittest.TestCase):
         modules = info["modules"]
         ids = {module["id"] for module in modules}
         self.assertEqual(len(ids), len(modules))
+        actions = {module["action"] for module in modules}
+        self.assertEqual(len(actions), len(ids))
+        self.assertFalse(actions & {"", "prev", "next", "stop_studio", "restart"})
         self.assertGreaterEqual(len(ids), 24)
         self.assertTrue({"eclipse","reef","skyline"}.issubset(ids))
         self.request("/api/thumb/unknown", status=404)
@@ -150,10 +153,16 @@ class SimulatorAPI(unittest.TestCase):
                 self.assertEqual(module["pl"], "Device stats")
                 self.assertEqual(module["en"], "Device stats")
             self.assertTrue(any(self.frame("/api/thumb/" + name)), name)
-            self.change(id=name, paused=True)
+            self.assertEqual(self.change(id=name, paused=True)["effect_remaining_ms"], 0)
             previous = self.wait_frame(lambda f: f != previous and any(f), name)
-            if module["action"]:
-                self.change(action=module["action"])
+            effect = module["effect"]
+            self.assertTrue(effect["en"] and effect["pl"], name)
+            self.assertGreaterEqual(effect["ms"], 4000)
+            self.request("/api/set", {"action": sorted(actions - {module["action"]})[0]}, 400)
+            self.assertEqual(self.state()["effect_remaining_ms"], 0)
+            response = self.change(action=module["action"])
+            self.assertEqual(response["effect_remaining_ms"], effect["ms"])
+            self.assertEqual(response["id"], name)
         self.change(id="clock")
         self.assertEqual(self.change(action="next")["id"], modules[1]["id"])
         self.assertEqual(self.change(action="prev")["id"], "clock")

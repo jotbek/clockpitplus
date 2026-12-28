@@ -44,7 +44,21 @@ async function test(){
     assert.equal((await state()).stats.driver,'Simulator');
     const external=[],sent=[],errors=[];
     await context.route(url=>url.origin!==host,async route=>{
-      external.push(route.request().url());
+      const req=route.request(),url=new URL(req.url());
+      external.push(req.url());
+      assert(!req.headers().referer && !req.headers().cookie);
+      if(url.pathname==='/oembed'){
+        assert.equal(url.origin,'https://www.youtube.com');
+        assert(!url.searchParams.get('url').includes('&'));
+        return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{
+          title:'Original film <b>10</b>',author_name:'Pixel artist',
+          html:'<iframe src="https://invalid.example/"></iframe>',thumbnail_url:'https://invalid.example/test'
+        }});
+      }
+      if(url.hostname==='i.ytimg.com'){
+        return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},contentType:'image/png',
+          body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')});
+      }
       await route.fulfill({contentType:'text/html',body:'<title>Offline tab</title>'});
     });
     context.on('request',req=>{
@@ -78,18 +92,29 @@ async function test(){
       await at('ytInput').fill(text);
       assert.equal(await at('ytOpen').getAttribute('href'),expected);
     }
-    assert.equal(external.length,0);
+    assert(!external.some(url=>url.includes('search_query')));
     const [popup]=await Promise.all([context.waitForEvent('page'),at('ytInput').press('Enter')]);
     await popup.waitForLoadState();
     assert.equal(popup.url(),'https://www.youtube.com/results?search_query=sky+%26+snow');
     assert(await popup.evaluate(()=>!window.opener&&!document.referrer));
     await popup.close();
     for(const invalid of ['https://example.org/'+id,'https://youtu.be/123','javascript:alert(1)',
-      'https://youtube.com@invalid.example/watch?v='+id,'https://youtube.com.example.org/watch?v='+id]){
+      'https://youtube.com@invalid.example/watch?v='+id,'https://youtube.com.example.org/watch?v='+id,
+      'https://192.168.1.1/home.mp4','http://example.org/a.webm','https://localhost/a.mp4',
+      'https://user@media.example.org/clip.mp4','https://youtube.com/video.mp4']){
       await at('ytInput').fill(invalid);
       assert.equal(await at('ytOpen').getAttribute('href'),null);
+      assert.equal(await at('ytInput').getAttribute('aria-invalid'),'true');
     }
-    await at('ytInput').fill(watch);
+    await at('ytInput').fill('https://youtu.be/'+id+'?is=drop&t=12s');
+    await at('ytCard').waitFor();
+    await page.waitForFunction(()=>document.getElementById('ytThumb').naturalWidth===1);
+    assert.equal(await at('ytName').textContent(),'Original film <b>10</b>');
+    assert.equal(await at('ytName').locator('b').count(),0);
+    assert(!external.some(url=>url.includes('drop')||url.includes('invalid.example')));
+    assert.equal(await at('ytCard').getAttribute('href'),watch+'&t=12s');
+    assert.equal(await at('ytSeconds').inputValue(),'10');
+    assert.equal(await at('ytFPS').inputValue(),'15');
     await share('deny');
     await page.waitForFunction(()=>document.getElementById('ytMessage').textContent.includes('No tab shared'));
     await share('window');
@@ -139,6 +164,23 @@ async function test(){
     await at('home:not([hidden])').waitFor();
     assert.equal((await state()).studio_frames,10);
     assert.deepEqual(sent.filter(([url])=>url.endsWith('chunk')).map(x=>x[1]),[34+8*12288,34+2*12288]);
+    await click('stopStudio');
+    await at('showBanner').waitFor({state:'hidden'});
+    await page.locator('nav [data-go="studio"]').click();
+    await click('replaceYouTube');
+    await click('ytQuick');
+    await at('ytRecording').waitFor();
+    await at('ytReview').waitFor({timeout:22000});
+    assert(await ended());
+    assert.equal(await at('mediaLength').inputValue(),'150');
+    assert.equal(await at('mediaFPS').inputValue(),'15');
+    assert.equal(await at('mediaDuration').inputValue(),'10');
+    assert.equal((await state()).studio_remaining,0);
+    await click('ytSend');
+    await at('home').waitFor();
+    const ten=await state();
+    assert.equal(ten.studio_frames,150);
+    assert.equal(ten.studio_fps,15);
     await click('stopStudio');
     await at('showBanner').waitFor({state:'hidden'});
     assert.deepEqual(errors,[]);

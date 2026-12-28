@@ -1,7 +1,8 @@
-#include "graphics.hpp"
+#include "light.hpp"
 
 #include <cstring>
 #include <random>
+#include <type_traits>
 #include <variant>
 
 namespace cp {
@@ -148,6 +149,8 @@ struct Bounce {
     static constexpr int period = 25;
     struct Ray { int x, y, dx, dy; Color color; };
     Ray rays[2] = {{1,1,1,1,{255,0,0}}, {62,1,-1,1,{0,0,255}}};
+    Ray launch[2]{};
+    int lastBurst = -1;
     Random random;
     Frame trails;
 
@@ -175,6 +178,37 @@ struct Bounce {
     void draw(Frame& f) const {
         f = trails;
         for (const auto& r : rays) f.disc(r.x, r.y, 1, r.color);
+    }
+
+    void respond(Frame& f, int age) {
+        if (age >= 0 && (lastBurst < 0 || age < lastBurst)) {
+            launch[0] = rays[0];
+            launch[1] = rays[1];
+        }
+        lastBurst = age;
+        if (age < 0) return;
+        const float t = .001f*age, fade = fx::envelope(t);
+        const auto bounce = [](float x) {
+            return 63.f-std::abs(126*fx::phase(x/126)-63);
+        };
+        for (int i=0; i<10; ++i) {
+            const auto& start = launch[i%2];
+            const float a = std::atan2(float(start.dy),float(start.dx))+.82f*(i/2-2)+.18f;
+            const float speed = 59+17*fx::random(i+7);
+            const float vx = std::cos(a)*speed, vy = std::sin(a)*speed;
+            const auto c = hsv(35*i+27*t,.9f,1);
+            for (int j=29; j>=0; --j) {
+                float tick = t-.009f*j;
+                if (tick<0) continue;
+                const float x = bounce(start.x+tick*vx), y = bounce(start.y+tick*vy);
+                fx::dot(f,x,y,c,fade*(1-j/30.f));
+                if (!j) {
+                    float edge = std::min({x,y,63-x,63-y});
+                    fx::glow(f,x,y,2.25f,c,fade*1.65f);
+                    fx::glint(f,x,y,c,fade*fx::unit(1-edge/4));
+                }
+            }
+        }
     }
 };
 
@@ -372,6 +406,27 @@ struct Maze {
         }
         f.set(x,y,{255,0,0});
     }
+
+    void respond(Frame& f, int age) const {
+        if (age < 0 || !length) return;
+        const float t = age*.001f, fade = fx::envelope(t);
+        fx::dim(f,1-.58f*fade);
+        const int tip = int(fx::smooth(t/3.45f)*(length-1));
+        for (int i=0; i<=tip; ++i) {
+            const int p = path[i];
+            const float shine = fx::unit(1-std::abs(fx::phase(i*.023f-1.6f*t)-.5f)*8);
+            auto c = mix({26,197,245},{255,224,69},shine);
+            if (tip-i<15) c = {255,167,23};
+            f.add(p%side,p/side,scale(c,fade));
+        }
+        fx::glint(f,path[tip]%side,path[tip]/side,{255,221,62},fade*1.6f);
+        if (tip==length-1) {
+            const float r = 36*(t-3.45f);
+            for (int i=0;i<3;i++) {
+                if (r>9*i) fx::ring(f,62,62,r-9*i,r-9*i,hsv(42+55*i,.83f,1),fade);
+            }
+        }
+    }
 };
 
 struct DayCycle {
@@ -454,13 +509,41 @@ struct DayCycle {
         }
     }
 
-    void draw(Frame& f, const std::tm& time) {
+    void draw(Frame& f, const std::tm& time, int age) {
         int second = (time.tm_hour*3600 + time.tm_min*60 + time.tm_sec) % 86400;
+        if (age>=0)
+            second = (second+int(std::lround(86400*fx::smooth(age/5000.f))))%86400;
         if (second != lastSecond) {
             render(second);
             lastSecond = second;
         }
         f = sky;
+        if (age<0) return;
+        float fade=fx::envelope(age*.001f);
+        // A trail of hour markers follows the sun or moon around the
+        // same parabola used by the full-day sky.
+        float hour=second/3600.f;
+        for (int i=0; i<24; ++i) {
+            float lag=24*fx::phase((hour-i)/24);
+            if (lag>5) continue;
+            bool day=i>=6 && i<18;
+            float p=((i+6)%12)/12.f;
+            float x=63*p, y=63*(218-700*p*(1-p))/256;
+            Color c=day?Color(255,186,19):Color(143,201,255);
+            fx::glint(f,x,y,c,fade*(1-lag/5));
+        }
+        float t=age*.001f;
+        for (int i=0;i<5;i++){
+            float x=72-18.5f*t+4.4f*i,y=32+std::abs(i-2)*3+6*std::sin(t+i*.14f);
+            bool day=hour>6 && hour<18;
+            for (int j:{-1,1}) {
+                float flap=std::sin(12*t+i*.83f);
+                for(int k=0;k<=3;k++){
+                    int u=int(x+k*j),v=int(y+flap*k*.62f-.6f*std::sin(k));
+                    f.set(u,v,mix(f.get(u,v),day?Color(11,14,32):Color(110,135,194),fade));
+                }
+            }
+        }
     }
 };
 
@@ -486,6 +569,8 @@ struct Player {
             ++tick;
         }
         active.draw(f);
+        if constexpr (std::is_same_v<S,Bounce> || std::is_same_v<S,Maze>)
+            active.respond(f,in.boost_ms);
     }
 };
 
@@ -502,7 +587,7 @@ void effects(Frame& f, const Input& in) {
     else if (in.id == "daycycle") {
         if (in.reset || !std::holds_alternative<DayCycle>(player.scene))
             player.scene.emplace<DayCycle>();
-        std::get<DayCycle>(player.scene).draw(f, in.local);
+        std::get<DayCycle>(player.scene).draw(f, in.local, in.boost_ms);
     } else {
         f.clear();
     }

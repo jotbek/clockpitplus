@@ -32,7 +32,38 @@ Clockpit+ brings 18 scenes from [Clockpit for Pico W](https://github.com/jotbek/
 | Clockpit+ originals | Northern lights, Terrain flight, Black hole, Jellyfish, Fireworks over the city |
 | Diagnostics | Device stats |
 
-Choose a favorite, build a slideshow, adjust brightness and speed, rotate the screen or pause a scene. Tunnel, Pulsar and Christmas tree 3D have interactive effects.
+Choose a favorite, build a slideshow, adjust brightness and speed, rotate the screen or pause a scene. Each scene has a button next to its name on **Control**. Tap it to play a short effect, tap again to restart it. A thin progress bar tracks the effect. Pause freezes the action. The slideshow waits for the effect to finish, and manual navigation clears it.
+
+### Interactive effects
+
+At normal speed each effect runs for five seconds, except **Boost** (four seconds) and **Open portal** (7.7 seconds). The clock overlay and orientation still apply. The device pages use live readings and show dashes for missing data.
+
+| Scene | Button | What changes |
+| --- | --- | --- |
+| Clock | Star dial | Three comets trace a dial around the time. |
+| Fire plasma | Phoenix | A bird rises from the flames, beating its wings. |
+| Game of Life | Gliders | Fleets of gliders leave trails across the evolving colony. |
+| Donut | Link rings | Gold and blue rings spin through each other. |
+| Spiral | Bloom | Layers of petals unfold into a spinning flower. |
+| Matrix rain | Decode | A scanner reveals a blinking eye in the falling code. |
+| Bounce | Multiball | Both moving points shed colored trails that rebound off the edges. |
+| Color vortex | Kaleidoscope | Mirrored crystal facets sweep out from the center. |
+| Lava | Lava lamp | Liquid drops drift together and split apart. |
+| Fireplace | Blue flame | A blue flame climbs the logs with a shower of sparks. |
+| Rainbow | Prism | A moving white beam splits into a fan of colors. |
+| Maze | Trace path | A light follows the generated route from entrance to exit. |
+| Christmas tree 3D | Light show | A cascade of lights starts at the star. |
+| Mandelbrot | Julia set | A moving complex parameter reshapes a Julia fractal. |
+| Day cycle | Fast day | A flock crosses the sky while one day passes. |
+| Pulsar 3D | Open portal | The rings open and the pulsar starts a new orbit. |
+| Tunnel 3D | Boost | The flight accelerates through the tunnel. |
+| Northern lights | Meteors | Shooting stars pass behind the peaks and reflect on the lake. |
+| Terrain flight | Fly gates | The camera flies through illuminated gates in the pass. |
+| Black hole | Quasar | Two jets erupt along the axis of the accretion disk. |
+| Jellyfish | Fish school | Silver and gold fish swim around the jellyfish at different depths. |
+| Fireworks over the city | Finale | A heart-shaped shell opens over a volley of fireworks and their reflections. |
+| Device stats | Vitals | Three gauges display CPU usage, RAM usage and frame rate. |
+| Network address | Beacon | A sweeping beacon shows the current Wi-Fi signal in dBm. |
 
 The [web panel](web/) bundles the HTML, CSS and JavaScript it needs. Control the clock from a phone without physical buttons. Sharing a browser tab for recording requires a compatible browser. Python is used for the HTTP tests and the optional device switch on the classic page.
 
@@ -57,18 +88,16 @@ Open **Studio → Photo & video** and choose a file from your phone or drop one 
 
 Clips are capped at 300 frames and 30 seconds. At 10, 15, 20 and 30 FPS the maximum loop lengths are 30, 20, 15 and 10 seconds. The file limits are 40 MiB for photos and 512 MiB for video. Decoding depends on browser and codec support. Try JPEG, PNG, WebP or an MP4 with H.264 video. For hand-drawn animations and GIF imports of up to four frames, use **Pixels**. **Text** creates a centered or scrolling message.
 
-### YouTube and tab capture
+### Video links and YouTube
 
-Open **Studio → Photo & video → YouTube**. Use videos you own or have permission to share. Links and searches open on YouTube in another tab. The clock never fetches a YouTube URL. Pasting a link alone does not download the movie.
+Open **Studio → Photo & video → YouTube or link**. You can also paste or drop a link directly onto the photo and video editor. Use your own footage or material you have permission to share.
 
-1. Paste a watch, Shorts, live, embed or `youtu.be` link, or enter search terms. Press Enter or use the link below the field. A start time such as `t=1m5s` is preserved. You can also drop a link onto the editor.
-2. Start the video, return to Studio and select **Share a tab**. Pick only the source tab. Use desktop Chrome or Edge over HTTPS or localhost. This uses the browser's [screen sharing picker](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia) with audio disabled. Windows and whole screens are rejected.
-3. Drag over the video in the live preview to exclude page controls. Select a frame rate and length, then **Capture clip** or **Use a still frame**. Stay in Studio while capturing. Use **Use clip so far** for a shorter take. When capture finishes, sharing ends automatically.
-4. Review the result in the regular editor. Only **Show on clock** sends frames. The original, search terms and links stay off the Pi.
+- **Direct file** — Paste an HTTPS address ending in `.mp4`, `.webm`, `.mov` or `.m4v`. The browser loads up to 10 seconds at 15 FPS and opens the editor. The server must allow cross-origin video access (CORS). A sharing page, login page or protected stream cannot supply frames. Use the original local file if your host blocks access.
+- **YouTube** — Paste a watch, Shorts, live, embed or `youtu.be` link. Studio first looks in **Designs** on this browser. If a clip matches the video ID, Studio opens the latest saved version. Otherwise the browser requests the public title, author and thumbnail from YouTube. The preview is a still. [YouTube's API rules](https://developers.google.com/youtube/terms/developer-policies) restrict video downloads. Studio does not download the movie. Search terms open YouTube results when you press Enter or **Search on YouTube**.
+- **From your phone** — Use **Choose video or recording** for an original or authorized video. For your own uploads, see [YouTube Studio](https://support.google.com/youtube/answer/56100?hl=en). A timestamp such as `t=1m5s` sets the initial trim position if it falls inside the file.
+- **From a desktop tab** — In Chrome or Edge over HTTPS or localhost, open and play your own video, then return to Studio. Select **Share tab and capture 10 s** and pick the tab in the [browser picker](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia). A selection requires your approval. The capture takes 150 silent frames of the full tab. For a smaller area, choose **Share a tab**, drag a rectangle, set the length and frame rate, then press **Capture clip** or **Use a still frame**. Stay in Studio while recording. Sharing ends automatically. Whole screens, windows and audio tracks are rejected.
 
-On phones without tab sharing, select **Choose video or recording** and open your own original or an authorized screen recording. A link timestamp also sets the initial trim position when it fits inside the file. If the browser blocks capture or the picture is black, use an authorized source file. You can get your own uploads from [YouTube Studio](https://support.google.com/youtube/answer/56100?hl=en).
-
-When you save a clip with a video link, Designs keeps the video ID with the converted frames in that browser. Paste the same video link again to **Load saved clip**. If several clips share the ID, Studio offers the latest one. Open **Designs** to choose an earlier version.
+Check the crop and use **Show on clock** to send the converted frames. The original, link and search terms stay off the Pi. **Save** keeps the YouTube ID with the converted clip in this browser when you started from a video link. Open **Designs** to choose an earlier version.
 
 ## Run the simulator
 
@@ -94,7 +123,7 @@ Tests cover the scene catalog, reference frames for Tunnel, all clock fonts and 
 
 For an optional browser check, run a separate simulator without a settings file. With Playwright and Chromium installed, run `node tests/studio.cjs` in another terminal. It generates an image and a silent video in memory, then checks local saving, reloading and transfer. It changes the simulator's active scene. Use `CLOCKPIT_TEST_PORT` for a non-default port.
 
-Run `node tests/youtube.cjs` against the same simulator to test links, search, cancellation, cropping and transfer. This test substitutes a local canvas for the sharing picker and intercepts external navigation.
+Run `node tests/youtube.cjs` against the same simulator to test links, search, cancellation, cropping and transfer. This test substitutes a local canvas for the sharing picker and intercepts external requests. Run `node tests/buttons.cjs` to check every effect button in English and Polish on narrow screens.
 
 ## Wire the matrix
 
