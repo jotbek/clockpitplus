@@ -1,4 +1,4 @@
-#include "clock_face.hpp"
+#include "badges.hpp"
 #include "caption.hpp"
 #include "light.hpp"
 
@@ -6,10 +6,8 @@ namespace cp {
 namespace {
 using namespace fx;
 const Color paper{249,251,255},ice{57,231,255},amber{255,175,53},ruby{255,69,38};
-constexpr const char* days[]={"SUN","MON","TUE","WED","THU","FRI","SAT"};
-constexpr const char* months[]={"JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"};
-const char* day(const std::tm& time){return days[std::clamp(time.tm_wday,0,6)];}
-const char* month(const std::tm& time){return months[std::clamp(time.tm_mon,0,11)];}
+using badges::day;
+using badges::month;
 
 // Draw an original set of rounded, fixed-width numerals. Rasterize the
 // centerlines once, on a 4x grid. All frames share the coverage masks.
@@ -108,8 +106,6 @@ void addEffect(Frame& f,const Frame& effect){
     for(size_t i=0;i<f.data.size();i++)f.data[i]=std::min(255,int(f.data[i])+effect.data[i]);
 }
 
-// The landscape uses local civil time for its palette and the position of
-// the sun or moon. It is an illustration, independent of GPS and weather.
 void aurora(Frame& f,float t,float fade){
     for(int x=0;x<64;x++){
         float wave=std::sin(.18f*x+2.7f*t)+.64f*std::sin(.36f*x-3.1f*t);
@@ -133,18 +129,54 @@ void aurora(Frame& f,float t,float fade){
     }
 }
 
-void mountains(Frame& f,const std::tm& time,int millis,float action,float fade){
+// A thin moving cloud deck leaves the time and the seconds track clear.
+void weatherSky(Frame& f,Sky kind,float t,bool daylight){
+    if(kind==Sky::Clear||kind==Sky::Missing)return;
+    const bool mist=kind==Sky::Fog,partly=kind==Sky::Partly;
+    const auto bright=daylight?Color(203,233,255):Color(112,164,221);
+    const auto deep=daylight?Color(27,65,123):Color(25,34,87);
+    for(int x=0;x<64;x++){
+        float u=x+t*1.85f;
+        float billow=1.5f*std::sin(u*.22f)+.71f*std::cos(u*.39f)+1.2f*std::cos(u*.13f);
+        float strength=partly?unit(billow*.65f):.84f;
+        for(int y=34;y<48;y++){
+            float v=mist?std::sin(y*2.7f+u*.06f):y-38.f-billow;
+            float a=mist?.35f+.16f*v:unit(2.4f-std::abs(v)*.75f)*strength;
+            Color cloud=mix(bright,deep,unit(.4f+.15f*v));
+            f.set(x,y,mix(f.get(x,y),cloud,a));
+        }
+    }
+    const bool snow=kind==Sky::Snow;
+    if(!snow&&kind!=Sky::Drizzle&&kind!=Sky::Rain&&kind!=Sky::Storm)return;
+    for(int i=0;i<(kind==Sky::Drizzle?10:24);i++){
+        const float k=phase(random(i+82)+t*(snow?.42f:1.75f));
+        float x=random(i+27)*68-2+(snow?2*std::sin(t*1.3f+i):-3*k);
+        float y=38+13*k;
+        Color tint=snow?paper:Color(79,180,255);
+        dot(f,x,y,tint,1.52f);
+        if(!snow)dot(f,x+.25f,y-1,tint,.95f);
+    }
+}
+
+void mountains(Frame& f,const std::tm& time,int millis,float action,float fade,const Weather& weather){
     const float s=seconds(time,millis);
     const float hours=time.tm_hour+(time.tm_min+s/60)/60;
     const float t=60*time.tm_min+s;
-    const bool daytime=hours>=6 && hours<18;
+    const bool daytime=weather.available()?weather.day:hours>=6 && hours<18;
+    const auto kind=sky(weather.code);
+    const bool covered=kind!=Sky::Clear&&kind!=Sky::Partly&&kind!=Sky::Missing;
     const float cycle=phase((hours-6)/12.f);
     const float elevation=std::sin(cycle*tau*.5f);
     const float noon=smooth(elevation*1.6f);
     const float sunX=12+40*cycle,sunY=49-7*elevation;
     Color sky=mix({151,37,120},daytime?Color(6,89,204):Color(61,23,148),noon);
     Color horizon=mix({255,98,36},daytime?Color(63,215,254):Color(27,136,250),noon);
-    const Color light=daytime?Color(255,230,124):Color(186,239,255);
+    if(covered){
+        const bool snow=kind==Sky::Snow;
+        sky=mix(sky,daytime?Color(43,75,140):Color(33,31,96),.78f);
+        horizon=mix(horizon,snow?Color(173,221,255):Color(95,164,218),daytime?.83f:.45f);
+    }
+    const Color light=covered?Color(205,232,255):daytime?Color(255,230,124):Color(186,239,255);
     const Color distant=mix({148,41,98},daytime?Color(14,86,184):Color(78,36,190),noon);
     for(int y=31;y<52;y++){
         float k=unit((y-31)*.05f);
@@ -155,13 +187,14 @@ void mountains(Frame& f,const std::tm& time,int millis,float action,float fade){
         int x=(i*41+5)%64,y=34+int(9*fx::random(i*37));
         f.add(x,y,scale(paper,(.57f+.31f*std::sin(t*1.9f+i*9))*noon));
     }
-    glow(f,sunX,sunY,12,light,.65f);
-    for(int y=35;y<52;y++)for(int x=0;x<64;x++){
+    glow(f,sunX,sunY,12,light,covered?.13f:.65f);
+    if(!covered)for(int y=35;y<52;y++)for(int x=0;x<64;x++){
         float dx=x-sunX,dy=y-sunY;
         float k=unit(4.65f-std::sqrt(dx*dx+dy*dy));
         if(!daytime)k*=unit(std::sqrt((dx-2.5f)*(dx-2.5f)+(dy+1.6f)*(dy+1.6f))-3.2f);
         if(k>0)f.set(x,y,mix(f.get(x,y),light,k));
     }
+    weatherSky(f,kind,t,daytime);
     if(fade>0)aurora(f,action,fade);
     // Silhouettes with a few bright snow facets on the light-facing slopes.
     static constexpr int farY[]={43,46,41,45,47,45,48,46,49,46,47,42,45,40,44,47,42};
@@ -172,7 +205,8 @@ void mountains(Frame& f,const std::tm& time,int millis,float action,float fade){
         int near=std::min(51,int(48+3.1f*std::sin(.092f*x-1.6f)+1.2f*std::sin(x*.35f+2)));
         for(int y=top;y<52;y++){
             Color c=distant;
-            if(y==top && top<=44 && (farY[i+1]-farY[i])*(sunX-x)>0)c=mix(c,light,.64f);
+            if(kind==Sky::Snow&&y<=top+1&&top<=45)c=mix(c,light,y==top?.9f:.5f);
+            else if(y==top && top<=44 && (farY[i+1]-farY[i])*(sunX-x)>0)c=mix(c,light,covered?.26f:.64f);
             f.set(x,y,c);
         }
         f.rect(x,near,1,52-near,{9,14,53});
@@ -182,21 +216,39 @@ void mountains(Frame& f,const std::tm& time,int millis,float action,float fade){
             const float dx=x-sunX+2.6f*std::sin(y*11+t*2.7f);
             const float ripple=unit(.5f+.45f*std::sin(t*2.65f+y*5+x*.34f)+.24f*std::sin(x*1.4f-y));
             Color water=mix({7,14,65},horizon,(.12f+.55f*ripple)*(1-v));
-            Color reflected=mix(water,light,unit(1.3f-std::abs(dx)/(5+v*7))*(.36f+ripple*.64f));
+            Color reflected=mix(water,light,unit(1.3f-std::abs(dx)/(5+v*7))*(.36f+ripple*.64f)*(covered?.21f:1.f));
             if(fade>0)reflected=mix(reflected,f.get(x,39+(58-y)/2),fade*ripple*.88f);
             f.set(x,y,reflected);
         }
     }
 }
 
-void horizon(Frame& f,const std::tm& time,int millis,float action,float fade){
-    mountains(f,time,millis,action,fade);
+void horizon(Frame& f,const std::tm& time,int millis,float action,float fade,
+             const Details& details,const Weather& weather){
+    mountains(f,time,millis,action,fade,details.weather.face?weather:Weather{});
     static const Numerals<12,20> type;
-    const auto date=caption::pair(time.tm_mday);
-    caption::center(f,11,3,day(time),ice);
-    caption::center(f,31,3,date,paper);
-    caption::center(f,52,3,month(time),amber);
-    f.set(22,5,{78,128,171});f.set(41,5,{78,128,171});
+    if(details.weather.face){
+        int w=badges::weatherWidth(weather,details);
+        int x=details.date.face?62-w:(64-w)/2;
+        badges::conditions(f,x,0,weather,details,millis,paper);
+        if(details.date.face){
+            auto value=badges::date(time,details);
+            const int left=(x-caption::size(value))/2;
+            auto split=caption::write(f,left,3,value.substr(0,2),paper);
+            caption::write(f,split,3,value.substr(2),amber);
+        }
+    }else if(details.date.face){
+        if(details.format=="dmy"){
+            caption::center(f,11,3,day(time),ice);
+            caption::center(f,31,3,caption::pair(time.tm_mday),paper);
+            caption::center(f,52,3,month(time),amber);
+            f.set(22,5,{78,128,171});f.set(41,5,{78,128,171});
+        }else{
+            caption::center(f,14,3,day(time),ice);
+            caption::center(f,43,3,badges::date(time,details),paper);
+            f.set(26,5,amber);
+        }
+    }
     type.draw(f,time.tm_hour/10,4,12,paper,{199,236,255});
     type.draw(f,time.tm_hour%10,18,12,paper,{199,236,255});
     type.draw(f,time.tm_min/10,34,12,{96,255,247},{18,165,255});
@@ -224,7 +276,8 @@ void hand(Frame& f,float angle,float radius,float tail,float width,Color tint){
     }
 }
 
-void orbit(Frame& f,const Frame& effect,const std::tm& time,int millis,float action,float fade){
+void orbit(Frame& f,const Frame& effect,const std::tm& time,int millis,float action,float fade,
+           const Details& details,const Weather& weather){
     const float s=seconds(time,millis);
     const float minutes=time.tm_min+s/60;
     const float hours=time.tm_hour%12+minutes/60;
@@ -272,22 +325,48 @@ void orbit(Frame& f,const Frame& effect,const std::tm& time,int millis,float act
             f.set(x,j,scale(f.get(x,j),.22f));
         caption::center(f,32,y,value,color);
     };
-    window(14,std::string(day(time))+" "+caption::pair(time.tm_mday),ice);
-    window(43,caption::pair(time.tm_hour)+":"+caption::pair(time.tm_min),paper);
+    if(details.weather.face){
+        const int half=badges::weatherWidth(weather,details)/2;
+        for(int y=9;y<22;y++)for(int x=30-half;x<=33+half;x++)
+            f.set(x,y,scale(f.get(x,y),.16f));
+        badges::conditions(f,32-half,10,weather,details,millis,amber);
+        if(details.date.face)window(40,badges::date(time,details),ice);
+    }else if(details.date.face){
+        window(14,details.format=="dmy"?std::string(day(time))+" "+caption::pair(time.tm_mday):
+               badges::date(time,details),ice);
+    }
+    const int digital=details.weather.face&&details.date.face?49:43;
+    window(digital,caption::pair(time.tm_hour)+":"+caption::pair(time.tm_min),paper);
 }
 
-void metro(Frame& f,const std::tm& time,int millis){
+void metro(Frame& f,const std::tm& time,int millis,const Details& details,const Weather& weather){
     static const Numerals<17,26> type;
     for(int i=0;i<2;++i){
         int x=3+20*i;
         type.draw(f,(i?time.tm_hour:time.tm_hour/10)%10,x,4,paper,{221,233,255});
         type.draw(f,(i?time.tm_min:time.tm_min/10)%10,x,34,{209,255,61},{51,254,144});
     }
-    caption::center(f,52,5,day(time),ice);
-    static const Numerals<7,11> date;
-    date.draw(f,time.tm_mday/10,45,14,paper,paper);
-    date.draw(f,time.tm_mday%10,53,14,paper,paper);
-    caption::center(f,52,29,month(time),ice);
+    if(details.weather.face){
+        if(details.date.face){
+            caption::center(f,52,3,day(time),ice);
+            caption::center(f,52,10,badges::date(time,details),paper);
+        }
+        const int top=details.date.face?18:9;
+        badges::icon(f,47,top,weather,millis);
+        const int width=badges::temperatureWidth(weather,details);
+        badges::temperature(f,52-width/2,top+13,weather,details,{198,255,86});
+    }else if(details.date.face&&details.format=="dmy"){
+        caption::center(f,52,5,day(time),ice);
+        static const Numerals<7,11> date;
+        date.draw(f,time.tm_mday/10,45,14,paper,paper);
+        date.draw(f,time.tm_mday%10,53,14,paper,paper);
+        caption::center(f,52,29,month(time),ice);
+    }else if(details.date.face){
+        f.rect(44,8,17,1,ice);
+        for(int x:{47,56})f.rect(x,6,2,5,ice);
+        caption::center(f,52,14,day(time),paper);
+        caption::center(f,52,24,badges::date(time,details),{198,255,86});
+    }
     const float s=seconds(time,millis);
     for(int i=0;i<72;i++){
         float angle=i*tau/72;
@@ -299,15 +378,16 @@ void metro(Frame& f,const std::tm& time,int millis){
 }
 } // namespace
 
-void standalone(Frame& f,const std::tm& time,int millis,const std::string& face,int action){
+void standalone(Frame& f,const std::tm& time,int millis,const std::string& face,int action,
+                const Details& details,const Weather& weather){
     const Frame effect=f;
     f.clear();
     const float t=action*.001f,fade=envelope(t);
-    if(face=="orbit")orbit(f,effect,time,millis,t,fade);
+    if(face=="orbit")orbit(f,effect,time,millis,t,fade,details,weather);
     else {
         const bool stack=face=="metro";
-        if(stack)metro(f,time,millis);
-        else horizon(f,time,millis,t,fade);
+        if(stack)metro(f,time,millis,details,weather);
+        else horizon(f,time,millis,t,fade,details,weather);
         if(fade<=0)return;
         // Recolour the coverage mask itself. No extra light spills into
         // counters or the small spaces between the digits.

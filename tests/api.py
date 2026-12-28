@@ -219,7 +219,7 @@ class SimulatorAPI(unittest.TestCase):
         expected = dict(id="maze", brightness=37, speed=1.75, rotation=270,
                         power=False, paused=True, overlay=True, slideshow=20,
                         auto_effect=30, effect_overrides={"solar": 0, "maze": 11}, aquarium_mix=False,
-                        playlist=["maze", "aurora"], clock=self.state()["clock"])
+                        playlist=["maze", "aurora"], clock=self.state()["clock"], details=self.state()["details"])
         self.change(**expected)
         self.request("/api/state", status=403, Host="clockpit.invalid")
         for headers in ({"Origin": None}, {"Origin": PROXY_ORIGIN}, {"Content-Type": "text/plain"}):
@@ -232,7 +232,8 @@ class SimulatorAPI(unittest.TestCase):
             self.request("/api/set", invalid, 400)
         state = self.state()
         self.assertEqual({key: state[key] for key in expected}, expected)
-        self.assertEqual(json.loads(self.settings.read_text(encoding="utf-8")), expected)
+        self.assertEqual(json.loads(self.settings.read_text(encoding="utf-8")),
+                         {**expected, "weather_location": None})
         return expected
 
     def test_media(self):
@@ -458,6 +459,60 @@ class SimulatorAPI(unittest.TestCase):
                     self.wait_frame(lambda f: f == frame, "unscaled RGB preview")
             with self.simulator(directory):
                 self.assertEqual(self.state()["brightness"], 510)
+
+    def test_calendar_and_weather(self):
+        with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:
+            directory = Path(temp)
+            saved = directory / "settings.json"
+            # Start paused in this scene. A selection response alone does
+            # not mean the display thread has published its first frame.
+            saved.write_text('{"id":"butterfly","paused":true,"overlay":false}', encoding="ascii")
+            with self.simulator(directory):
+                s = self.state()
+                base = self.wait_frame(any, "scene before widgets")
+                self.assertEqual(s["weather"], {"name": "", "status": "off"})
+                self.assertFalse(s["details"]["date"]["enabled"])
+                self.assertTrue(s["details"]["date"]["face"])
+                old = saved.read_bytes()
+                style = dict(layer="weather", overlay=False, details={"weather": {"enabled": True}})
+                reading = {"weather_code": 71, "temperature_2m": -8, "is_day": 0, "time": int(time.time())}
+                preview = self.request("/api/clock-preview", {**style, "sample": reading})
+                self.assertEqual(len(preview), len(BLACK))
+                self.assertNotEqual(base, preview)
+                self.assertEqual(base, self.frame())
+                self.assertEqual(saved.read_bytes(), old)
+                for bad in [{"layer": "sun"}, {"sample": {}}, {"sample": {**reading, "time": 0}},
+                            {"sample": {**reading, "weather_code": 101}}]:
+                    self.request("/api/clock-preview", {**style, **bad}, 400)
+                for bad in [{"format": "weekly"}, {"units": "K"}, {"date": {"x": -1}},
+                            {"date": {"auto": 1}}, {"weather": {"size": 0}},
+                            {"weather": {"opacity": 101}}, {"weather": {"remote": True}}]:
+                    self.request("/api/set", {"details": bad, "brightness": 77}, 400)
+                    self.request("/api/clock-preview", {**style, "details": bad}, 400)
+                city = {"name": "Łódź, PL", "lat": 51.75932, "lon": 19.45618}
+                for bad in [{}, {"name": "a"}, {**city, "name": "\n"}, {**city, "lon": 181},
+                            {**city, "lat": -91}, {**city, "lon": "14"}, {**city, "url": "invalid"}]:
+                    self.request("/api/set", {"weather_location": bad}, 400)
+                self.assertEqual(saved.read_bytes(), old)
+                # Leave weather off for this offline test, including on restart.
+                fields = {"date": {"enabled": True, "auto": False, "x": 0, "y": 0},
+                          "units": "F", "format": "mdy"}
+                s = self.request("/api/set", {"details": fields, "weather_location": city})
+                self.assertNotIn("weather_location", s)
+                self.assertEqual(s["weather"], {"name": city["name"], "status": "off"})
+                location = json.loads(saved.read_text())["weather_location"]
+                self.assertEqual(location, {**city, "lat": 51.76, "lon": 19.46})
+                self.wait_frame(lambda frame: frame != base, "date without time")
+                self.request("/api/set", {"details": {"date": {"enabled": False}}})
+                self.wait_frame(lambda frame: frame == base, "no stale date pixels")
+            with self.simulator(directory):
+                s = self.state()
+                self.assertEqual(s["weather"]["name"], city["name"])
+                self.assertEqual(s["details"]["format"], "mdy")
+                self.assertEqual(s["details"]["units"], "F")
+                s = self.request("/api/set", {"weather_location": None})
+                self.assertEqual(s["weather"]["name"], "")
+                self.assertNotIn(city["name"], saved.read_text())
 
     def test_clock_design(self):
         with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:

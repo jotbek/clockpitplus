@@ -7,7 +7,7 @@
 On Debian 13 or Raspberry Pi OS Trixie, install the dependencies and build in the checkout.
 
 ```sh
-sudo apt install git g++ make pkg-config libcpp-httplib-dev nlohmann-json3-dev libssl-dev zlib1g-dev python3
+sudo apt install git g++ make pkg-config libcpp-httplib-dev nlohmann-json3-dev libssl-dev ca-certificates zlib1g-dev python3
 git clone https://github.com/jotbek/clockpitplus.git
 cd clockpitplus
 make -j1
@@ -30,7 +30,7 @@ Run `node tests/youtube.cjs` against the same simulator to test links, search, c
 
 Run `node tests/atlas.cjs` to check map gestures, address selection, pinning and recovery after a network error. The test substitutes local responses for tiles and search. Set `CLOCKPIT_NETWORK_MAPS=1` for live tiles. The simulator needs the entire `web` directory, including `web/maplibre`.
 
-Run `node tests/faces.cjs` to check all four clock previews, saving, canceling, and compatibility with earlier clock settings.
+Run `node tests/faces.cjs` to check all four clock previews, saving, canceling, and compatibility with earlier clock settings. Use `node tests/weather.cjs` to exercise city search, browser permissions, rounding, saved layouts and the [date and weather controls](guide.md#date-and-weather) with simulated location data.
 
 Run `node tests/timers.cjs` to check interval validation, overrides, pausing and automatic playback with the browser tab closed.
 

@@ -148,6 +148,26 @@ For `api/clock-preview`, send just the inner object. A preview never changes the
 | `x`, `y` | Integers from 0 to 100 for the percentage of free space to the left and above the clock. Applies to manual layouts before screen rotation. |
 | `opacity`, `backdrop` | Integers from 0 to 100. Opacity fades the whole clock. Backdrop controls the dark area behind digits on animations. |
 
+### Date and weather settings
+
+Send a partial `details` object to `api/set`. The two `enabled` flags control animation overlays independently of `overlay` (time). The two `face` flags control the Clock module. The example uses a public city centre.
+
+```json
+{
+  "details": {
+    "date": {"face": true, "enabled": true, "auto": true},
+    "weather": {"face": true, "enabled": true, "auto": false, "x": 100, "y": 0},
+    "format": "dmy", "units": "C"
+  },
+  "weather_location": {"name": "Warsaw, PL", "lat": 52.23, "lon": 21.01}
+}
+```
+
+- Both overlays support `size` (1 or 2), `x`, `y`, `opacity` and `backdrop` (0–100). Clock uses face-specific layouts. Date formats are `dmy` (28 DEC), `dot` (28.12) and `mdy` (12/28). Weather units are `C`, `F` and `icon`.
+- Send `"weather_location": null` to remove the location. Only the local settings file contains its coordinates. `api/state` reports `weather.name`, `weather.status` (off, loading, ready, stale or unavailable) and a recent `weather.current` when available.
+- `api/clock-preview` accepts time fields together with `details`, `layer` (time, date, weather), `overlay` and an optional draft `sample` containing numeric `weather_code`, `temperature_2m`, `is_day` and Unix `time`. A sample affects only that response.
+- Allow outbound HTTPS to `api.open-meteo.com` on the Pi. The browser also uses `geocoding-api.open-meteo.com` for searches. City names and rounded coordinates go to the corresponding provider. No key is required for [non-commercial use](https://open-meteo.com/en/terms). Weather and geocoding data come from [Open-Meteo](https://open-meteo.com/) and [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The display converts model data into rounded temperatures, icons and stylised landscapes.
+
 ## 5. Optional hardware PWM
 
 Use this mode only on a dedicated Zero 2 W with a single RGB Matrix Bonnet and a verified **GPIO 4 to GPIO 18** quality jumper. That link is separate from the row E connection for a 64×64 matrix. Check the [Adafruit Bonnet guide](https://learn.adafruit.com/adafruit-rgb-matrix-bonnet-for-raspberry-pi?view=all) before selecting it. Shut down and disconnect all power before inspecting or changing the wiring.

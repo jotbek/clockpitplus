@@ -292,6 +292,7 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
                         !app.settings.paused && now>=app.next_slide;
     if(slideDue && !app.effectRemaining)app.step(1,true);
     auto cfg=app.settings;
+    const auto weather=app.currentWeather();
     auto clip=app.clip;
     const bool reset=generation!=app.generation;
     bool pulse=(reset || trigger!=app.trigger) && app.trigger;
@@ -384,8 +385,9 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
         }
     }
     else if(mapFrame)out=*mapFrame;
-    else if(cfg.id=="clock" || (cfg.overlay && cfg.id!="telemetry" && cfg.id!="networkaddress"))
-        drawClock(out,localTime,cfg.id,cfg.clock,true,localMillis,effect);
+    else if(cfg.id!="telemetry" && cfg.id!="networkaddress" &&
+            (cfg.id=="clock" || cfg.overlay || cfg.details.date.enabled || cfg.details.weather.enabled))
+        drawClock(out,localTime,cfg.id,cfg.clock,true,localMillis,effect,cfg.details,weather,cfg.overlay);
     out=rotate(out,cfg.rotation);
     if(!cfg.power)out.clear();
     g.lock();

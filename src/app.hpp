@@ -8,6 +8,7 @@
 #include "metrics.hpp"
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -63,6 +64,11 @@ struct Settings {
     double speed=1;
     bool power=true,paused=false,overlay=false;
     ClockStyle clock;
+    Details details;
+    Place place;
+    bool wantsWeather()const{
+        return !place.name.empty() && (details.weather.enabled || details.weather.face);
+    }
     std::vector<std::string> playlist;
     int autoEffect=0;
     bool aquariumMix=true;
@@ -91,6 +97,15 @@ struct Clip {
 struct App {
     std::mutex guard;
     Settings settings;
+    std::condition_variable weatherChanged;
+    unsigned weatherVersion=0;
+    Weather weather;
+    bool weatherError=false;
+    Weather currentWeather()const{
+        if(!weather.available())return {};
+        const auto age=std::time(nullptr)-weather.observed;
+        return age>3600||age< -300?Weather{}:weather;
+    }
     Metrics metrics;
     Stats stats;
     Frame preview;

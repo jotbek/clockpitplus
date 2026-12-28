@@ -53,8 +53,50 @@ ClockStyle clockChange(ClockStyle c,const J& j){
     if(j.contains("y"))c.y=integer(j.at("y"),0,100);
     return c;
 }
+J badgeConfig(const Badge& b){
+    return {{"enabled",b.enabled},{"face",b.face},{"auto",b.automatic},{"x",b.x},{"y",b.y},
+            {"size",b.size},{"opacity",b.opacity},{"backdrop",b.backdrop}};
+}
+void changeBadge(Badge& b,const J& j){
+    keys(j,{"enabled","face","auto","x","y","size","opacity","backdrop"});
+    if(j.contains("enabled"))b.enabled=j.at("enabled").get<bool>();
+    if(j.contains("face"))b.face=j.at("face").get<bool>();
+    if(j.contains("auto"))b.automatic=j.at("auto").get<bool>();
+    if(j.contains("x"))b.x=integer(j.at("x"),0,100);
+    if(j.contains("y"))b.y=integer(j.at("y"),0,100);
+    if(j.contains("size"))b.size=integer(j.at("size"),1,2);
+    if(j.contains("opacity"))b.opacity=integer(j.at("opacity"),0,100);
+    if(j.contains("backdrop"))b.backdrop=integer(j.at("backdrop"),0,100);
+}
+void changeDetails(Details& d,const J& j){
+    keys(j,{"date","weather","format","units"});
+    if(j.contains("date"))changeBadge(d.date,j.at("date"));
+    if(j.contains("weather"))changeBadge(d.weather,j.at("weather"));
+    if(j.contains("format"))d.format=j.at("format").get<std::string>();
+    if(j.contains("units"))d.units=j.at("units").get<std::string>();
+    check(d.format=="dmy" || d.format=="dot" || d.format=="mdy");
+    check(d.units=="C" || d.units=="F" || d.units=="icon");
+}
+Place readPlace(const J& j){
+    if(j.is_null())return {};
+    keys(j,{"name","lat","lon"});
+    const auto name=j.at("name").get<std::string>();
+    check(!name.empty() && name.size()<=192 && name.find_first_not_of(' ')!=std::string::npos);
+    for(unsigned char c:name)check(c>=32 && c!=127);
+    const auto coord=[&](const char* key,int bound){
+        const auto& value=j.at(key);
+        check(value.is_number() && value>=-bound && value<=bound);
+        return int(std::round(value.get<double>()*100));
+    };
+    return {name,coord("lat",90),coord("lon",180)};
+}
 J configuration(const Settings&s){
-    return {{"id",s.id},{"speed",s.speed},{"overlay",s.overlay},{"brightness",s.brightness},
+    const auto& d=s.details;
+    const auto& p=s.place;
+    const J location=p.name.empty()?J(nullptr):J{{"name",p.name},{"lat",p.lat/100.},{"lon",p.lon/100.}};
+    return {{"details",{{"date",badgeConfig(d.date)},{"weather",badgeConfig(d.weather)},
+                        {"format",d.format},{"units",d.units}}},{"weather_location",location},
+            {"id",s.id},{"speed",s.speed},{"overlay",s.overlay},{"brightness",s.brightness},
             {"paused",s.paused},{"power",s.power},{"rotation",s.rotation},
             {"slideshow",s.slideshow},{"playlist",s.playlist},{"clock",clockConfig(s.clock)},
             {"auto_effect",s.autoEffect},{"effect_overrides",s.effectOverrides},
@@ -76,7 +118,14 @@ struct PlaybackChange {
            settings.power!=a.settings.power || settings.overlay!=a.settings.overlay ||
            settings.paused!=a.settings.paused)a.recent.clear();
         if(select)a.choose(settings.id);
+        const bool reload=!(settings.place==a.settings.place) ||
+                          settings.wantsWeather()!=a.settings.wantsWeather();
         a.settings=std::move(settings);
+        if(reload){
+            ++a.weatherVersion;
+            a.weather={};a.weatherError=false;
+            a.weatherChanged.notify_one();
+        }
         if(retime)a.autoRemaining=a.settings.interval()*1000;
         if(stop_clip)a.clip.reset();
         if(pulse){
@@ -90,7 +139,7 @@ struct PlaybackChange {
 };
 PlaybackChange prepare(Settings s,const J& j,int maxBrightness) {
     keys(j,{"id","brightness","speed","overlay","power","paused","rotation",
-            "slideshow","playlist","action","clock","auto_effect","effect_overrides","aquarium_mix","bait"});
+            "slideshow","playlist","action","clock","details","weather_location","auto_effect","effect_overrides","aquarium_mix","bait"});
     const auto period=[](const J& item){
         int seconds=integer(item,0,3600);
         check(!seconds || seconds>=5);
@@ -117,6 +166,8 @@ PlaybackChange prepare(Settings s,const J& j,int maxBrightness) {
         check(j.at("speed").is_number() && s.speed>=.25 && s.speed<=3.);
     }
     if(j.contains("overlay"))s.overlay=j.at("overlay").get<bool>();
+    if(j.contains("details"))changeDetails(s.details,j.at("details"));
+    if(j.contains("weather_location"))s.place=readPlace(j.at("weather_location"));
     if(j.contains("clock"))s.clock=clockChange(s.clock,j.at("clock"));
     if(j.contains("paused"))s.paused=j.at("paused").get<bool>();
     if(j.contains("power"))s.power=j.at("power").get<bool>();
@@ -204,6 +255,8 @@ std::shared_ptr<Clip> studio(const J& j){
 J state(App&a,bool proxy) {
     std::unique_lock<std::mutex> g(a.guard);
     auto cfg=a.settings;
+    const auto weather=a.currentWeather();
+    const bool weatherError=a.weatherError;
     const int effectRemaining=a.effectRemaining;
     const auto encounter=a.encounter;
     const bool liveMap=a.atlas.live(),pinnedMap=bool(a.atlas.pinned);
@@ -222,6 +275,16 @@ J state(App&a,bool proxy) {
     auto t=std::time(nullptr);std::tm local{};
     localtime_r(&t,&local);std::strftime(now,sizeof(now),"%H:%M:%S",&local);
     J out=configuration(cfg);
+    // Keep coordinates in the protected settings file, out of the panel,
+    // gallery presets and exported backups.
+    out.erase("weather_location");
+    out["weather"]={{"name",cfg.place.name},
+        {"status",!cfg.wantsWeather()?"off":weather.available()?(weather.stale?"stale":"ready"):
+                  weatherError?"unavailable":"loading"}};
+    if(weather.available()){
+        out["weather"]["current"]={{"weather_code",weather.code},{"temperature_2m",weather.celsius},
+                                   {"is_day",int(weather.day)},{"time",weather.observed}};
+    }
     out["brightness_max"]=maxBrightness;
     out["preview_hz"]=PreviewBuffer::hz;
     out["game"]={{"title",gameTitle},{"active",playing},{"paused",gamePaused},{"fps",gameRate}};
@@ -392,6 +455,7 @@ void serve(App& a,int port,const std::string& state_file) {
         {"X-Frame-Options","DENY"},{"Referrer-Policy","no-referrer"},
         {"Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; "
          "worker-src 'self' blob:; connect-src 'self' https://www.youtube.com/oembed "
+         "https://geocoding-api.open-meteo.com/v1/search https://api.open-meteo.com/v1/forecast "
          "https://tiles.openfreemap.org https://photon.komoot.io/api/ "
          "https://elevation-tiles-prod.s3.amazonaws.com/terrarium/; "
          "img-src 'self' data: blob: https://i.ytimg.com/vi/; media-src 'self' blob: https:; "
@@ -469,9 +533,12 @@ void serve(App& a,int port,const std::string& state_file) {
     // clock never advances the scene, alters the live output or writes to SD.
     server.Post("/api/clock-preview",[&](const Req&q,Res&r){
         try {
-            const auto draft=parse(q.body);
+            auto draft=parse(q.body);
+            check(!draft.empty());
             std::unique_lock<std::mutex> g(a.guard);
             auto cfg=a.settings.clock;
+            auto details=a.settings.details;
+            auto weather=a.currentWeather();
             auto background=a.clockBackground;
             const auto time=a.clockTime;
             const int millis=a.clockMillis;
@@ -481,7 +548,38 @@ void serve(App& a,int port,const std::string& state_file) {
             g.unlock();
             const bool standalone=scene=="clock";
             if(scene.empty() || scene=="telemetry" || scene=="networkaddress")scene="clock";
-            auto b=drawClock(background,time,scene,clockChange(cfg,draft),standalone,millis,action);
+            // Legacy requests contain a flat time style. Rich previews can
+            // also show an unsaved city without changing the saved location.
+            Layer layer=Layer::Time;
+            bool show=true;
+            if(draft.contains("layer")){
+                const auto field=draft.at("layer").get<std::string>();
+                check(field=="time"||field=="date"||field=="weather");
+                if(field=="date")layer=Layer::Date;
+                if(field=="weather")layer=Layer::Weather;
+                draft.erase("layer");
+            }
+            if(draft.contains("details")){
+                changeDetails(details,draft.at("details"));
+                draft.erase("details");
+            }
+            if(draft.contains("overlay")){
+                show=draft.at("overlay").get<bool>();
+                draft.erase("overlay");
+            }
+            if(draft.contains("sample")){
+                auto& sample=draft.at("sample");
+                if(sample.is_null())weather={};
+                else {
+                    keys(sample,{"weather_code","temperature_2m","is_day","time"});
+                    weather=parseWeather(J{{"current",sample}}.dump(),std::time(nullptr));
+                    check(weather.available());
+                }
+                draft.erase("sample");
+            }
+            if(!draft.empty())cfg=clockChange(cfg,draft);
+            auto b=drawClock(background,time,scene,cfg,standalone,millis,action,
+                             details,weather,show,layer);
             r.set_header("X-Clock-Bounds",std::to_string(b.x)+","+std::to_string(b.y)+","+
                          std::to_string(b.w)+","+std::to_string(b.h));
             r.set_content(rgb_bytes(background),"application/octet-stream");

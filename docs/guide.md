@@ -17,11 +17,25 @@ Choose **Gallery → Clock**, then **Control → Clock face**. Tap a thumbnail t
 
 Tap **Light sweep** to see a meteor shower and reflected aurora on Horizon, a set of moving light trails on Orbit, a wave of color inside the digits on Metro, or a star dial and sparks on Classic. The effect leaves the actual time unchanged.
 
+### Date and weather
+
+![Example weather on Horizon, Orbit, Metro and Classic](clock-weather.gif)
+
+1. Open **Control → Date & weather**. Enter a city and tap the magnifying glass, or choose **Use my location** and allow one browser location request. Select a result to preview it.
+2. Choose **°C**, **°F** or **Icon only**. Switch to **Date** for the calendar format. Each detail has independent **On Clock** and **On animations** switches.
+3. On an animation, drag a detail or choose a position, size, opacity and backdrop. **Auto** looks for a clear spot and can reduce the size. Tap **Apply** to save. The time overlay can stay off.
+
+On Clock, Horizon changes the sky and lake, Orbit fits the readings inside the dial, Metro uses the right column and Classic keeps the seconds border. The clock and date follow the Pi’s local time.
+
+The clock refreshes [Open-Meteo](https://open-meteo.com/en/docs) conditions every 15 minutes, even with the browser closed. An amber dot marks a recent reading after a failed refresh. After an hour a crossed-out cloud replaces it. Use **Change** to pick another location or **× → Apply** to forget it.
+
+City search uses [Open-Meteo and GeoNames](https://open-meteo.com/en/docs/geocoding-api). A location is a single point rounded to 0.01° before preview and storage. Saved scenes and exported backups omit it. Browser location requires [HTTPS or localhost and your permission](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation/getCurrentPosition).
+
 ### Animation overlays
 
 Open **Control → Clock style**. The editor previews your changes on the current animation. The Pi renders the draft with the same code it uses for the LEDs. **Apply** saves the style on the Pi. Close the dialog to discard the draft.
 
-<a href="atlas.md"><img src="atlas-mobile.png" alt="The interactive Atlas map on a phone" width="300"></a> <img src="clock-style.png" alt="Clock editor with a draggable preview, position grid, fonts and opacity sliders" width="300">
+<img src="clock-style.png" alt="Positioning the time on Blue morpho" width="300"> <img src="weather-picker.png" alt="Weather controls for the same scene with an example city" width="300">
 
 - **Layout** can follow the scene automatically, place hours and minutes on one line, or stack the two pairs of digits.
 - **Position** works by dragging the clock in the preview, tapping a point in the nine-position grid, or using the arrow keys with the preview focused. Choosing a position switches to manual layout. The editor uses the logical screen before panel rotation.
@@ -52,6 +66,8 @@ Open **Gallery → Clockpit+** to find the five scenes shown above. For example,
 Tap the preview label to switch modes. **Live** targets 25 FPS, **Lite** targets 6 FPS, **Eco** updates every two seconds and **Off** stops preview traffic. Browsers that report a data saver preference start in Lite. The choice is saved on this browser. Live uses losslessly compressed batches of recent frames. It skips old frames on slow connections. The preview stops when the tab is hidden. None of these modes changes the animation rate or panel timing on the Pi.
 
 ### Atlas
+
+<a href="atlas.md"><img src="atlas-mobile.png" alt="The interactive Atlas map on a phone" width="300"></a>
 
 Select **Atlas → Open map**. Search for a street, pan with your finger or mouse, and switch between an overhead view and 3D buildings. Select **Pin view on LED** to leave that view on the clock. [Gestures, terrain and map credits](atlas.md)
 

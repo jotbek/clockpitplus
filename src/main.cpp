@@ -51,6 +51,7 @@ int main(int argc,char **argv){
             std::fprintf(stderr,"Panel: %s\n",e.what());failed=true;app.stop=true;
         }
     });
+    std::thread forecast([&]{weatherLoop(app);});
     std::thread sampler([&]{
         while(!app.stop){
             for(int i=0;i<20 && !app.stop;++i)
@@ -65,6 +66,10 @@ int main(int argc,char **argv){
                 app.simulate?"simulator":"HUB75E",std::size(modules),port);
     const int result=panel_loop(app);
     app.stop=true;
-    api.join();sampler.join();
+    {
+        std::lock_guard<std::mutex> g(app.guard);
+        app.weatherChanged.notify_one();
+    }
+    api.join();sampler.join();forecast.join();
     return failed?10:result;
 }

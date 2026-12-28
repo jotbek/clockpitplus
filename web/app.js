@@ -3,6 +3,8 @@
 const $=id=>document.getElementById(id);
 const all=selector=>Array.from(document.querySelectorAll(selector));
 const paths={
+  weather:'M9 19h9a4 4 0 1 0-1.6-7.7A5.2 5.2 0 1 0 9 19ZM3.5 12a5.5 5.5 0 0 1 10-4.5M7 2v1M1 7l1 .5M2.5 3.5l.8 .8',
+  calendar:'M5 5h14q2 0 2 2v13H3V7q0-2 2-2ZM7 3v4m10-4v4M3 10h18M7 14h2m3 0h2m3 0h.1M7 17h2m3 0h2',
   dragonfly:'M12 6v15M10 4a2 2 0 1 1 4 0 2 2 0 1 1-4 0ZM12 10C1-1 0 7 3 9q2 1 9 1C23-1 24 7 21 9q-2 1-9 1Zm0 1C1 11 2 17 6 16q3-1 6-5 3 4 6 5c4 1 5-5-6-5Z',
   frog:'M4 10Q1 3 7 3q3 0 4 3h2q1-3 4-3 6 0 3 7 6 10-8 10T4 10ZM7 7h.2M17 7h.2M7 13q5 5 10 0',
   fry:'M7 7q7-8 14 0-7 8-14 0Zm0 0L3 4v6ZM17 7h.2M17 17q-7-8-14 0 7 8 14 0Zm0 0 4-3v6ZM7 17h.2',
@@ -434,6 +436,25 @@ function sync() {
   const face=state.clock?.face||'horizon';
   $('currentFace').querySelector('span').textContent=face[0].toUpperCase()+face.slice(1);
   $('editClock').querySelector('span').textContent=solo?tr('Tarcza zegara','Clock face'):tr('Styl zegara','Clock style');
+  const badge=state.details?.weather;
+  const showWeather=badge?.[solo?'face':'enabled'];
+  const showDate=state.details?.date?.[solo?'face':'enabled'];
+  const weather=state.weather;
+  let labelText=showDate?tr('Data','Date'):tr('Ustaw','Set up');
+  if(showWeather){
+    labelText=!weather?.name?tr('Wybierz miasto','Choose a city'):
+      weather.status==='unavailable'?tr('Brak danych','Unavailable'):
+      weather.status==='loading'?tr('Pobieranie…','Updating…'):
+      weather.name==='My location'?tr('Moja lokalizacja','My location'):weather.name;
+    if(weather?.current){
+      const temp=weather.current.temperature_2m;
+      const far=state.details.units==='F';
+      const value=far?temp*1.8+32:temp;
+      const n=Math.sign(value)*Math.round(Math.abs(value));
+      labelText=(weather.status==='stale'?'~':'')+n+'°'+(far?'F':'C')+' · '+labelText;
+    }
+  }
+  put('weatherSummary',labelText);
   pressed($('star'),favorites.has(state.id));
   const subtitle=['64 × 64',state.paused?tr('Pauza','Paused'):num(state.stats?.fps)+' FPS'];
   put('subtitle',subtitle.join(' · '));
@@ -874,7 +895,7 @@ function validScene(s) {
   return s&&typeof s.name==='string'&&s.name.trim()&&s.name.length<=32&&byId(s.id)&&
     Number.isInteger(s.brightness)&&s.brightness>=0&&s.brightness<=510&&typeof s.overlay==='boolean'&&
     Number.isFinite(s.speed)&&s.speed>=.25&&s.speed<=3&&
-    (s.clock===undefined||validClock(s.clock));
+    (s.clock===undefined||validClock(s.clock))&&(s.details===undefined||validDetails(s.details));
 }
 function validClock(c) {
   const keys=['layout','font','size','opacity','backdrop','x','y'];
@@ -884,8 +905,20 @@ function validClock(c) {
     Number.isInteger(c.size) && c.size>=0 && c.size<=4 &&
     keys.slice(3).every(k=>Number.isInteger(c[k])&&c[k]>=0&&c[k]<=100);
 }
-function sceneData({id,brightness,speed,overlay,clock}){
-  return {id,brightness,speed,overlay,...(clock?{clock:{...clock}}:{})};
+function validDetails(d) {
+  function validBadge(b){
+    const toggles=['auto','enabled','face'],values=['opacity','backdrop','x','y'];
+    return b&&typeof b==='object'&&Object.keys(b).every(k=>[...toggles,...values,'size'].includes(k))&&
+      toggles.every(k=>typeof b[k]==='boolean')&&[1,2].includes(b.size)&&
+      values.every(k=>Number.isInteger(b[k])&&b[k]>=0&&b[k]<=100);
+  }
+  return d&&typeof d==='object'&&Object.keys(d).every(k=>['date','weather','units','format'].includes(k))&&
+    validBadge(d.date)&&validBadge(d.weather)&&['C','F','icon'].includes(d.units)&&['dmy','mdy','dot'].includes(d.format);
+}
+function sceneData({id,brightness,speed,overlay,clock,details}){
+  // The location stays on the device. Share only presentation choices.
+  return {id,brightness,speed,overlay,...(clock?{clock:{...clock}}:{}),
+    ...(details?{details:{...details,date:{...details.date},weather:{...details.weather}}}:{})};
 }
 function describe(s) {return [nameOf(byId(s.id)),pct(s.brightness),num(s.speed,2)+'×',s.overlay?tr('Zegar','Clock'):''].filter(Boolean).join(' · ')}
 function supportsLevel(s) {

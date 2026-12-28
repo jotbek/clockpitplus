@@ -17,12 +17,12 @@ inline int size(std::string_view s){
     return std::max(0,length-1);
 }
 inline int write(Frame& f,int x,int y,std::string_view s,Color c){
-    constexpr std::string_view compact="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:.";
+    constexpr std::string_view compact="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:.-/";
     static constexpr const char* glyphs[]={
         "75557","26227","71747","71717","55711","74717","74757","71111","75757","75717",
         "25755","65656","74447","65556","74647","74644","74557","55755","72227","11152",
         "55655","44447","HRLHH","9DB99","75557","75744","75573","65655","74717","72222",
-        "55557","55552","HHLLA","55255","55222","71247","01010","00001"
+        "55557","55552","HHLLA","55255","55222","71247","01010","00001","00700","11244"
     };
     static_assert(compact.size()==std::size(glyphs));
     for(char ch:s){

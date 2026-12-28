@@ -1,4 +1,4 @@
-#include "clock_face.hpp"
+#include "badges.hpp"
 
 namespace cp {
 namespace {
@@ -67,17 +67,10 @@ bool cornerScene(const std::string& id){
            id=="reef" || id=="skyline" || id=="koi" || id=="planet" ||
            id=="clockwork" || id=="butterfly" || id=="lighthouse" || id=="solar" || id=="aurora";
 }
-}
 
-ClockBounds drawClock(Frame& f,const std::tm& time,const std::string& id,const ClockStyle& style,bool keepBackground,int millis,int action){
+ClockBounds drawTime(Frame& f,const std::tm& time,const std::string& id,const ClockStyle& style,
+                      bool keepBackground,const Details& details,badges::Obstacles& avoid){
     const bool alone=id=="clock",autoPlace=style.layout=="auto";
-    if(alone && style.face!="classic"){
-        if(!keepBackground)f.clear();
-        standalone(f,time,millis,style.face,action);
-        if(style.opacity<100)
-            for(auto& c:f.data)c=std::uint8_t((c*style.opacity+50)/100);
-        return {0,0,side,side};
-    }
     const bool split=autoPlace && cornerScene(id);
     const int size=style.size?style.size:(alone && style.layout!="inline"?4:split?2:3);
     const Font d=dimensions(style.font,std::clamp(size,1,4));
@@ -98,13 +91,20 @@ ClockBounds drawClock(Frame& f,const std::tm& time,const std::string& id,const C
     if(autoPlace && alone){
         // Keep the original stagger and seconds track in automatic mode.
         const int right=56-d.pair(),pad=(20-d.h)/2;
-        face.pair(8,7+pad,time.tm_hour,hours);
-        face.pair(right,36+pad,time.tm_min,minutes);
+        int first=details.date.face?std::max(10,7+pad):7+pad;
+        int second=details.weather.face?std::min(50-d.h,36+pad):36+pad;
+        if(first+d.h>=second)first=second-d.h-1;
+        avoid[0]={8,first,d.pair(),d.h};
+        avoid[1]={right,second,d.pair(),d.h};
+        face.pair(8,first,time.tm_hour,hours);
+        face.pair(right,second,time.tm_min,minutes);
         return {8,7+pad,48,29+d.h};
     }
     if(split){
         // Keep captions and the aquarium floor visible.
         const int x=62-d.pair(),y=(id=="solar" || id=="clockwork" || id=="aurora")?2:62-d.h;
+        avoid[0]={0,0,d.pair()+4,d.h+4};
+        avoid[1]={x-2,y-2,d.pair()+4,d.h+4};
         face.shade(0,0,d.pair()+4,d.h+4);
         face.shade(x-2,y-2,d.pair()+4,d.h+4);
         face.pair(2,2,time.tm_hour,hours);
@@ -129,6 +129,28 @@ ClockBounds drawClock(Frame& f,const std::tm& time,const std::string& id,const C
         face.rect(cx,y+((d.h-dots)*7+5)/10,dots,dots,{49,255,158});
         face.pair(x+d.pair()+separator,y,time.tm_min,minutes);
     }
-    return {x-margin,y-margin,w+4,h+4};
+    avoid[0]={x-margin,y-margin,w+4,h+4};
+    return avoid[0];
+}
+} // namespace
+
+ClockBounds drawClock(Frame& f,const std::tm& time,const std::string& id,const ClockStyle& style,
+                      bool keepBackground,int millis,int action,const Details& details,
+                      const Weather& weather,bool showTime,Layer edit){
+    const bool alone=id=="clock";
+    if(alone && style.face!="classic"){
+        if(!keepBackground)f.clear();
+        standalone(f,time,millis,style.face,action,details,weather);
+        if(style.opacity<100)
+            for(auto& c:f.data)c=std::uint8_t((c*style.opacity+50)/100);
+        return {0,0,side,side};
+    }
+    badges::Obstacles avoid{};
+    ClockBounds clock{},detail{};
+    if(showTime||alone)
+        clock=drawTime(f,time,id,style,keepBackground,details,avoid);
+    if(alone||details.date.enabled||details.weather.enabled||edit!=Layer::Time)
+        detail=badges::paint(f,time,millis,details,weather,avoid,alone,style,edit);
+    return edit==Layer::Time?clock:detail;
 }
 } // namespace cp

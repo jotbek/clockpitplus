@@ -809,6 +809,88 @@ void clock_styles() {
     check(same(transparent.get(6,22),original.get(6,22)),"transparent backdrop");
 }
 
+void conditions_and_calendar(){
+    constexpr std::int64_t now=1780000000;
+    const auto sample=parseWeather(
+        R"({"current":{"temperature_2m":-4.25,"weather_code":71,"is_day":0,"time":1779999500}})",now);
+    check(sample.available()&&!sample.day&&sample.celsius==-4.25&&sky(sample.code)==Sky::Snow,
+          "current Open-Meteo reading");
+    for(auto fields:{
+        R"({"temperature_2m":null,"weather_code":0,"is_day":1,"time":1780000000})",
+        R"({"temperature_2m":12,"weather_code":4,"is_day":1,"time":1780000000})",
+        R"({"temperature_2m":12,"weather_code":3,"is_day":2,"time":1780000000})",
+        R"({"temperature_2m":12,"weather_code":3,"is_day":1,"time":1779990000})",
+        R"({"temperature_2m":12,"weather_code":3,"is_day":1,"time":1780000400})",
+        R"({"temperature_2m":12,"weather_code":"3","is_day":1,"time":1780000000})",
+        R"({})","!"})
+        check(!parseWeather(std::string("{\"current\":")+fields+"}",now).available(),
+              "ignore invalid, stale or future weather observations");
+
+    App app;
+    app.weather=sample;
+    app.weather.observed=std::time(nullptr)-3800;
+    check(!app.currentWeather().available(),"old weather disappears even while offline");
+    app.weather.observed=std::time(nullptr)-1200;app.weather.stale=true;
+    check(app.currentWeather().stale,"retain a flagged recent reading on a failed refresh");
+
+    std::tm time{};
+    time.tm_year=126;time.tm_mon=10;time.tm_mday=26;time.tm_wday=4;
+    time.tm_hour=23;time.tm_min=59;
+    Details d;ClockStyle clock;
+    d.weather.face=true;
+    hub75::Encoder encoder;
+    hub75::Frame packed;
+    for(const auto face:{"horizon","orbit","metro","classic"}){
+        clock.face=face;
+        std::set<std::uint32_t> codes;
+        for(int code:{-1,0,2,3,45,51,63,71,95}){
+            Frame f;
+            drawClock(f,time,"clock",clock,false,540,-1,d,Weather{code,-12.1,false});
+            check(codes.insert(checksum(f)).second,"distinct weather icons on "+clock.face);
+            encoder.encode(f.data,0,packed,510,160);
+            check(hub75::valid(packed)&&packed.peak<=80,"weather fits the panel budget");
+        }
+        Frame day,night,hidden;
+        drawClock(day,time,"clock",clock,false,540,-1,d,Weather{0,7,true});
+        drawClock(night,time,"clock",clock,false,540,-1,d,Weather{0,7,false});
+        check(day.data!=night.data,"day and night weather symbols");
+        d.date.face=false;
+        drawClock(hidden,time,"clock",clock,false,540,-1,d,Weather{0,7,false});
+        check(hidden.data!=night.data,"the clock can hide its calendar");
+        d.date.face=true;
+    }
+
+    d.weather.enabled=true;
+    Frame blank,base;base.clear({21,37,62});
+    for(int x:{0,100})for(int y:{0,100})for(int size:{1,2})for(auto unit:{"C","F","icon"}){
+        d.units=unit;
+        d.weather.automatic=false;d.weather.x=x;d.weather.y=y;d.weather.size=size;
+        Frame f=base;
+        const auto box=drawClock(f,time,"butterfly",clock,true,0,-1,d,Weather{95,-77,false},false,Layer::Weather);
+        check(f.data!=base.data && box.x>=0&&box.y>=0&&box.x+box.w<=64&&box.y+box.h<=64,
+              "weather without time and a signed temperature at each corner");
+        for(int i=0;i<64;i++)for(int j=0;j<64;j++)
+            if(i<box.x||j<box.y||i>=box.x+box.w||j>=box.y+box.h)
+                check(same(f.get(i,j),base.get(i,j)),"weather stays within its drag bounds");
+    }
+    d.weather.opacity=0;
+    Frame f=base;
+    drawClock(f,time,"butterfly",clock,true,0,-1,d,sample,false);
+    check(f.data==base.data,"zero opacity leaves no shade or icons");
+    d.date.enabled=true;
+    std::set<std::uint32_t> labels;
+    for(auto format:{"dmy","dot","mdy"}){
+        d.format=format;
+        f=blank;
+        drawClock(f,time,"butterfly",clock,true,0,-1,d,sample,false);
+        check(lit(f)>20&&labels.insert(checksum(f)).second,"independent calendar formats");
+    }
+    d=Details{};d.date.enabled=d.weather.enabled=true;
+    auto date=drawClock(blank,time,"butterfly",clock,true,0,-1,d,sample,true,Layer::Date);
+    auto weather=drawClock(blank,time,"butterfly",clock,true,0,-1,d,sample,true,Layer::Weather);
+    check(date.x==0&&date.y>45&&weather.x>18&&weather.y==0,"Auto avoids both halves of a split clock");
+}
+
 void standalone_clocks(){
     ClockStyle style;
     std::tm time{};
@@ -1240,6 +1322,7 @@ int self_test() {
         controls();
         clock_styles();
         standalone_clocks();
+        conditions_and_calendar();
         preview_buffer();
         studio();
         festive();
