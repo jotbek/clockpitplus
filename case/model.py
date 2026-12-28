@@ -63,17 +63,22 @@ def shell():
 
 
 def lid():
+    from vents import check, slots, stencil
+    check()
     # Face on the bed, Pi mounting pillars pointing upwards.
     back=profile((0,SIDE-2,9),(1,SIDE,10),(LID-.6,SIDE,10),(LID,SIDE-1.2,9.4))
     cuts=[peg(x,y,1.8,-1,LID+2) for x,y in POSTS]
     for x,y in PI:
         back=back.fuse(peg(x,y,3.2,LID-.2,6.2))
         cuts.append(peg(x,y,1.45,-1,LID+9))
-    # Vertical vents in two arcs above and below the board. No bridges.
-    for i in range(-9,10):
-        length=42-0.21*i*i
-        for sign in (-1,1):
-            cuts.append(slot(8*i,sign*(74-length/2),length,4.4,90))
+    for x,y,length,width in slots():
+        cuts.append(slot(x,y,length,width,90))
+    # The exterior is face down on the bed. Mirror X exactly once so
+    # both lines read left to right from behind the assembled clock.
+    for area in stencil():
+        contour=[(-x,y) for x,y in list(area.exterior.coords)[:-1]]
+        cuts.append(cq.Workplane("XY",origin=(0,0,-1)).polyline(contour)
+                    .close().extrude(LID+2).val())
     for sign in (-1,1):
         # Either handedness of the Pi. A plug passes through the large aperture.
         cuts += [slot(sign*66,0,31,20,90)]
@@ -116,21 +121,39 @@ def export(name,part):
     print(name, mesh.extents.round(2), round(mesh.volume/1000,2), 'cm3',flush=True)
 
 
-def assembly(parts, filename='assembly.step', panel_offset=1.0):
+def assembly(parts, filename='assembly.step', panel_offset=1.0, angle=ANGLE):
     # Standing on the two feet. Global axes in the STEP are X right, Y front, Z up.
     # Right-handed CAD axes require flipping X in the motion from the print position.
+    adjustable='03-tilt-base' in parts
+    if adjustable:
+        from tilt import CENTER, WIDTH, corner, key_at
+        if angle not in (0,8,16):
+            raise ValueError("Choose 0, 8 or 16 degrees")
+        origin=corner(angle)
+        center,width=CENTER,WIDTH
+        base=parts['03-tilt-base']
+        insert=key_at(parts['03-tilt-key'],angle)
+    else:
+        if angle!=ANGLE:
+            raise ValueError("The fixed feet support only the original angle")
+        origin=(0.,6.)
+        center,width=57.,18.
+        base=parts['03-foot']
     def pose(p):
-        return (p.translate((0,SIDE/2,LID)).rotate((0,0,0),(1,0,0),90-ANGLE)
-                .rotate((0,0,0),(0,0,1),180).translate((0,0,6)))
-    def foot_at(x):
-        return (parts['03-foot'].rotate((0,0,0),(1,0,0),90)
-                .rotate((0,0,0),(0,0,1),90).translate((x-9,0,0)))
+        return (p.translate((0,SIDE/2,LID)).rotate((0,0,0),(1,0,0),90-angle)
+                .rotate((0,0,0),(0,0,1),180).translate((0,*origin)))
+    def foot_at(part,x):
+        return (part.rotate((0,0,0),(1,0,0),90)
+                .rotate((0,0,0),(0,0,1),90).translate((x-width/2,0,0)))
     model=cq.Assembly(name='ClockpitPlus')
     charcoal=cq.Color(.15,.17,.19)
     copper=cq.Color(.93,.39,.14)
     fixed=[('Housing',pose(parts['01-body']),charcoal),
-           ('Back',pose(parts['02-back'].translate((0,0,-LID))),charcoal),
-           ('Foot-A',foot_at(-57),copper),('Foot-B',foot_at(57),copper)]
+           ('Back',pose(parts['02-back'].translate((0,0,-LID))),charcoal)]
+    for label,x in (('A',-center),('B',center)):
+        fixed.append(('Foot-'+label,foot_at(base,x),charcoal if adjustable else copper))
+        if adjustable:
+            fixed.append(('Key-'+label,foot_at(insert,x),copper))
     # Envelopes for checking nominal fit only. Cables and plugs are not modelled.
     def envelope(x,y,z,offset):
         return pose(cq.Solid.makeBox(x,y,z,(-x/2,-y/2,offset)))
@@ -142,8 +165,9 @@ def assembly(parts, filename='assembly.step', panel_offset=1.0):
         for other,q,_ in bodies[:i]:
             assert p.intersect(q).Volume()<.01, (name,other)
         assert p.BoundingBox().zmin>=-.001, name
-    model.export(str(OUT.parent/filename))
-    print('Nominal fit verified',flush=True)
+    if filename:
+        model.export(str(OUT.parent/filename))
+    print(f'Nominal fit verified at {angle:g} degrees',flush=True)
 
 
 if __name__ == '__main__':

@@ -1,11 +1,11 @@
-"""Optional screw-on body for the S2 rear frame. Verify with the corner gauge first."""
+"""Screw-on body for the S2 rear frame. The printed corner fit the reference panel."""
 import cadquery as cq
 from model import (PANEL, POCKET, GAP, SIDE, SEAT, WALL, LEDGE, OUT,
-                   assembly, export, lid, peg, shell, stand)
+                   assembly, export, lid, peg, shell)
 
 # Distances in mm, measured to the center of each brass insert.
 SPACING = 90.0              # measured between inserts on the same S2 edge
-INSET = 6.0                 # estimated from a photo, check with the gauge
+INSET = 6.0                 # nominal, slot fit confirmed on the reference S2 panel
 TAB = 3.6                   # 18 layers at 0.20 mm, also used in the test print
 SLOT_L, SLOT_W = 9.4, 5.6   # overall length and width
 ACCESS = 15.6               # bridge between lateral supports
@@ -97,12 +97,19 @@ def inspect(body,gauge):
     print("S2 access and nominal panel envelope verified",flush=True)
 
 
+def s2_assembly(body,back,foot,insert):
+    parts={"01-body":body,"02-back":back,"03-tilt-base":foot,"03-tilt-key":insert}
+    for angle in (0,8,16):
+        assembly(parts,filename="assembly-s2.step" if angle==8 else None,
+                 panel_offset=0,angle=angle)
+
+
 if __name__=="__main__":
+    from tilt import base, key
     OUT.mkdir(exist_ok=True)
     coupon=corner()
     export("00-s2-corner",coupon)
     body=s2_body()
     inspect(body,coupon)
     export("01-body-s2",body)
-    assembly({"01-body":body,"02-back":lid(),"03-foot":stand()},
-             filename="assembly-s2.step",panel_offset=0)
+    s2_assembly(body,lid(),base(),key())

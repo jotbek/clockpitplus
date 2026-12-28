@@ -53,7 +53,23 @@ def run_studio(exe, work, *args):
     return status
 
 
-def verify(project, walls, sliced):
+def write_presets(exe, work, walls, infill, supports):
+    root = exe.parent / "resources/profiles/BBL"
+    settings = []
+    for kind, name in (("machine", PRINTER), ("process", PROCESS), ("filament", FILAMENT)):
+        config = flatten(root / kind / (name + ".json"))
+        if kind == "process":
+            config.update(wall_loops=str(walls), curr_bed_type=BED,
+                          enable_support="1" if supports else "0")
+            if infill is not None:
+                config["sparse_infill_density"] = f"{infill}%"
+        target = work / f"{kind}.json"
+        target.write_text(json.dumps(config), encoding="utf-8")
+        settings.append(target)
+    return settings
+
+
+def verify(project, walls, sliced, *, items=1, plates=1):
     with zipfile.ZipFile(project) as archive:
         config = json.loads(archive.read("Metadata/project_settings.config"))
         expected = {
@@ -69,32 +85,46 @@ def verify(project, walls, sliced):
             raise ValueError("Incomplete material or machine profile")
         # A build item and a component can each have a separate transform.
         model = ET.fromstring(archive.read("3D/3dmodel.model"))
-        if len(model.findall(".//{*}item")) != 1:
-            raise ValueError("Expected one build item")
+        if len(model.findall(".//{*}item")) != items:
+            raise ValueError(f"Expected {items} build items")
         for node in model.iter():
             if "transform" in node.attrib:
                 basis = list(map(float, node.attrib["transform"].split()[:9]))
                 if basis != [1,0,0, 0,1,0, 0,0,1]:
                     raise ValueError(f"Unexpected rotation or scale in {project.name}")
-        if ("Metadata/plate_1.gcode" in archive.namelist()) != sliced:
-            raise ValueError("Unexpected project type")
+        gcode = {name for name in archive.namelist() if name.endswith(".gcode")}
+        expected = {f"Metadata/plate_{i+1}.gcode" for i in range(plates)} if sliced else set()
+        if gcode != expected:
+            raise ValueError("Unexpected project type or plate count")
         if not sliced:
             return
         meta = ET.fromstring(archive.read("Metadata/slice_info.config"))
-        plate = {node.get("key"): node.get("value") for node in meta.findall("./plate/metadata")}
-        if plate.get("outside") != "false":
-            raise ValueError("Object outside the printable area")
-        with archive.open("Metadata/plate_1.gcode") as stream:
-            header = stream.read(1024).decode("utf-8", errors="replace")
-        return {
-            "studio": re.search(r"; BambuStudio ([^\r\n]+)", header).group(1),
-            "layers": int(re.search(r"total layer number: (\d+)", header).group(1)),
-            "support_used": plate.get("support_used") == "true",
-            "infill": config["sparse_infill_density"],
-            "nozzle_c": float(config["nozzle_temperature"][0]),
-            "bed_c": float(config["textured_plate_temp"][0]),
-            "density_g_cm3": float(config["filament_density"][0]),
-        }
+        records = meta.findall("./plate")
+        if len(records) != plates:
+            raise ValueError(f"Expected {plates} plate records")
+        results = []
+        for i, record in enumerate(records, start=1):
+            plate = {node.get("key"): node.get("value") for node in record.findall("metadata")}
+            if plate.get("index") != str(i):
+                raise ValueError("Unexpected plate order")
+            results.append(plate_info(archive, i, plate, config))
+        return results if plates > 1 else results[0]
+
+
+def plate_info(archive, index, plate, config):
+    if plate.get("outside") != "false":
+        raise ValueError("Object outside the printable area")
+    with archive.open(f"Metadata/plate_{index}.gcode") as stream:
+        header = stream.read(1024).decode("utf-8", errors="replace")
+    return {
+        "studio": re.search(r"; BambuStudio ([^\r\n]+)", header).group(1),
+        "layers": int(re.search(r"total layer number: (\d+)", header).group(1)),
+        "support_used": plate.get("support_used") == "true",
+        "infill": config["sparse_infill_density"],
+        "nozzle_c": float(config["nozzle_temperature"][0]),
+        "bed_c": float(config["textured_plate_temp"][0]),
+        "density_g_cm3": float(config["filament_density"][0]),
+    }
 
 
 def slice_part(stl, out, *, walls=4, infill=None, supports=False, keep_sliced=False, exe=EXE):
@@ -104,20 +134,9 @@ def slice_part(stl, out, *, walls=4, infill=None, supports=False, keep_sliced=Fa
     if walls < 1 or (infill is not None and not 0 <= infill <= 100):
         raise ValueError("Check walls and infill")
     out.mkdir(parents=True, exist_ok=True)
-    root = exe.parent / "resources/profiles/BBL"
     with tempfile.TemporaryDirectory(prefix="p2s-", dir=Path(__file__).parent.resolve()) as temp:
         work = Path(temp)
-        settings = []
-        for kind, name in (("machine", PRINTER), ("process", PROCESS), ("filament", FILAMENT)):
-            config = flatten(root / kind / (name + ".json"))
-            if kind == "process":
-                config.update(wall_loops=str(walls), curr_bed_type=BED,
-                              enable_support="1" if supports else "0")
-                if infill is not None:
-                    config["sparse_infill_density"] = f"{infill}%"
-            target = work / f"{kind}.json"
-            target.write_text(json.dumps(config), encoding="utf-8")
-            settings.append(target)
+        settings = write_presets(exe, work, walls, infill, supports)
         # Centre by translation only. Auto-arranging can rotate the part.
         mesh = trimesh.load_mesh(stl, process=False)
         if mesh.is_empty or not all(0 < n <= 256.001 for n in mesh.extents):

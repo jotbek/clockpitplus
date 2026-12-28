@@ -1,0 +1,52 @@
+{
+  "project": "ClockpitPlus-S2-P2S.3mf",
+  "studio": "02.09.02.65",
+  "printer": "Bambu Lab P2S 0.4 nozzle",
+  "process": "0.20mm Standard @BBL P2S",
+  "filament": "Generic PETG @BBL P2S",
+  "bed": "Textured PEI Plate",
+  "layer_mm": 0.2,
+  "walls": 4,
+  "infill": "15%",
+  "plates": [
+    {
+      "name": "01  S2 body",
+      "parts": [
+        "01-body-s2"
+      ],
+      "layers": 399,
+      "grams": 285.094,
+      "seconds": 24942,
+      "duration": "6:55:42",
+      "support_used": false
+    },
+    {
+      "name": "02  Vented back",
+      "parts": [
+        "02-back"
+      ],
+      "layers": 46,
+      "grams": 72.771,
+      "seconds": 9491,
+      "duration": "2:38:11",
+      "support_used": false
+    },
+    {
+      "name": "03  Tilt feet and keys",
+      "parts": [
+        "03-tilt-base-A",
+        "03-tilt-base-B",
+        "03-tilt-key-A",
+        "03-tilt-key-B"
+      ],
+      "layers": 90,
+      "grams": 37.644,
+      "seconds": 4447,
+      "duration": "1:14:07",
+      "support_used": false
+    }
+  ],
+  "seconds": 38880,
+  "duration": "10:48:00",
+  "grams": 395.509
+}

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="1000" viewBox="0 0 920 1000" role="img" aria-labelledby="title description">
+<title id="title">Three angles for Clockpit+</title>
+<desc id="description">Side view, screen to the right. Lift off the enclosure first. Stow the key flat for zero degrees. Use the one-dot slot for eight degrees and the two-dot slot for sixteen. The small ridge faces back.</desc>
+<rect width="920" height="1000" rx="22" fill="#f3f5f6"/>
+<defs>
+<linearGradient id="fade" x2="0" y2="1"><stop stop-color="#f3f5f6"/><stop offset="1" stop-color="#f3f5f6" stop-opacity="0"/></linearGradient>
+<path id="base" d="M-5.979,22.755 -5.669,23.77 -5.153,24.49 -4.448,25.027 -3.618,25.336 -2.734,25.388 -1.873,25.18 -0.975,24.614 -0.417,23.926 -0.131,23.276 -0.005,22.578 0,12.8 3.7,12.8 3.734,13.368 3.909,14.202 4.107,14.735 4.519,15.482 5.056,16.143 5.702,16.7 6.183,17.004 6.963,17.347 7.511,17.497 8.358,17.598 9.489,17.497 10.564,17.133 11.524,16.527 12.136,15.934 12.481,15.482 12.893,14.735 13.091,14.202 13.292,13.084 13.3,11 16.2,11 16.2,3.8 39.1,3.8 39.1,12 43.1,16 49.9,16 49.9,9.434 60.1,9.434 60.1,16 65.4,16 65.4,4.814 75.6,4.814 75.6,16 76.1,16 77.5,17.6 84.4,17.6 84.405,22.46 84.629,23.388 85.163,24.181 85.939,24.738 86.86,24.989 87.656,24.942 88.404,24.664 89.037,24.181 89.502,23.533 89.757,22.778 92,1.8 90.2,0 -21,0 -21,2.5 -6,18 -5.979,22.755Z" fill="#243340"/>
+<path id="key" d="M-6.8,0.8 -6.8,6.6 -4.8,6.6 -4.792,16.984 -4.666,17.827 -4.393,18.635 -3.981,19.382 -3.24,20.242 -2.562,20.759 -1.804,21.148 -0.989,21.397 -0.142,21.498 0.99,21.397 1.804,21.148 2.798,20.6 3.24,20.242 3.815,19.613 4.393,18.635 4.591,18.102 4.766,17.268 4.8,0.45 4.35,0 -4.35,0 -4.8,0.45 -4.8,0.8 -6.8,0.8Z" fill="#fa702a" stroke="#ad4722" stroke-width=".34"/>
+<clipPath id="window"><rect width="126" height="51" x="-26" y="-2"/></clipPath>
+</defs>
+<g font-family="Arial, Helvetica, sans-serif" fill="#1e303d">
+<text x="44" y="58" font-weight="700" font-size="32">Tilt settings</text>
+<g font-size="20" letter-spacing="2" fill="#435a6b" font-weight="700">
+<text x="270" y="58">BACK</text>
+<text x="868" y="58" text-anchor="end">SCREEN →</text></g>
+<path d="M44 83 H876" stroke="#c6d1d9" stroke-width="2"/>
+<text x="44" y="219" font-size="65" font-weight="700">0°</text>
+<text x="46" y="269" font-size="30" fill="#475e70">Store flat</text>
+<g transform="translate(380 345) scale(5.1 -5.1)" clip-path="url(#window)">
+<g transform="translate(0.0000 17.6000) rotate(0)">
+<path d="M0 0H83.0V80H0Z" fill="#becdd6" stroke="#8599a8" stroke-width=".35"/>
+<path d="M80.0 6V80" stroke="#478096" stroke-width="2.6"/>
+</g>
+<use href="#key" transform="translate(16.9 8.6) rotate(-90)"/>
+<use href="#base"/>
+<g fill="#e1e9ed"><circle cx="53" cy="2.4" r="1.15"/><circle cx="57" cy="2.4" r="1.15"/><circle cx="70.5" cy="2.4" r="1.15"/></g>
+<path d="M-25 -.6H96" stroke="#718491" stroke-width=".48"/>
+</g>
+<rect x="232" y="95" width="660" height="73" fill="url(#fade)"/>
+<path d="M44 365 H876" stroke="#c6d1d9" stroke-width="2"/>
+<text x="44" y="501" font-size="65" font-weight="700">8°</text>
+<text x="46" y="551" font-size="30" fill="#475e70">One dot</text>
+<g transform="translate(380 627) scale(5.1 -5.1)" clip-path="url(#window)">
+<g transform="translate(0.8486 16.5718) rotate(8)">
+<path d="M0 0H83.0V80H0Z" fill="#becdd6" stroke="#8599a8" stroke-width=".35"/>
+<path d="M80.0 6V80" stroke="#478096" stroke-width="2.6"/>
+</g>
+<use href="#key" transform="translate(70.5 4.813531751548272)"/>
+<use href="#base"/>
+<g fill="#e1e9ed"><circle cx="53" cy="2.4" r="1.15"/><circle cx="57" cy="2.4" r="1.15"/><circle cx="70.5" cy="2.4" r="1.15"/></g>
+<path d="M-25 -.6H96" stroke="#718491" stroke-width=".48"/>
+</g>
+<rect x="232" y="377" width="660" height="73" fill="url(#fade)"/>
+<path d="M44 647 H876" stroke="#c6d1d9" stroke-width="2"/>
+<text x="44" y="783" font-size="65" font-weight="700">16°</text>
+<text x="46" y="833" font-size="30" fill="#475e70">Two dots</text>
+<g transform="translate(380 909) scale(5.1 -5.1)" clip-path="url(#window)">
+<g transform="translate(1.9781 15.9233) rotate(16)">
+<path d="M0 0H83.0V80H0Z" fill="#becdd6" stroke="#8599a8" stroke-width=".35"/>
+<path d="M80.0 6V80" stroke="#478096" stroke-width="2.6"/>
+</g>
+<use href="#key" transform="translate(55.0 9.433660437784567)"/>
+<use href="#base"/>
+<g fill="#e1e9ed"><circle cx="53" cy="2.4" r="1.15"/><circle cx="57" cy="2.4" r="1.15"/><circle cx="70.5" cy="2.4" r="1.15"/></g>
+<path d="M-25 -.6H96" stroke="#718491" stroke-width=".48"/>
+</g>
+<rect x="232" y="659" width="660" height="73" fill="url(#fade)"/>
+<rect x="45" y="943" width="25" height="25" rx="5" fill="#fa702a"/>
+<text x="87" y="964" font-size="25">Lift off the case first. Set both keys to the same position.</text>
+</g></svg>
