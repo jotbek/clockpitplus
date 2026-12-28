@@ -107,19 +107,21 @@ main.shell {padding:var(--gap) 0 60px}
 .track p {font:13px var(--mono);margin-top:5px}
 #effect {position:relative;font-size:13px;flex:none;padding-inline:10px;overflow:hidden;max-width:48%}
 #effectTime {position:absolute;inset:auto 0 0;height:3px;background:var(--visit,var(--accent));transform-origin:left}
-#reefVisits {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:520px;margin:0 auto 12px}
-#reefVisits button {position:relative;overflow:hidden;padding:7px 0;gap:3px;flex-direction:column;background:var(--raised);font-size:12px;min-height:54px}
-#reefVisits [data-visit="pearl"] {--visit:#9fbfff}
-#reefVisits [data-visit="feed"] {--visit:#ffc266}
-#reefVisits [data-visit="jellies"] {--visit:#ef9ffa}
-#reefVisits [data-visit="turtles"] {--visit:#61dfb0}
-.light #reefVisits [data-visit="pearl"] {--visit:#264fc0}
-.light #reefVisits [data-visit="feed"] {--visit:#ac4c03}
-.light #reefVisits [data-visit="jellies"] {--visit:#9d30a8}
-.light #reefVisits [data-visit="turtles"] {--visit:#007452}
-#reefVisits i {color:var(--visit)}
-#reefVisits svg {width:22px;height:22px;stroke-width:1.75}
-#reefVisits button:has(#effectTime:not([hidden])),#reefVisits button:enabled:hover {box-shadow:inset 0 0 0 1px var(--visit)}
+.visits {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:520px;margin:0 auto 12px}
+.visits button {position:relative;overflow:hidden;padding:7px 0;gap:3px;flex-direction:column;background:var(--raised);font-size:12px;min-height:54px}
+.visits :is([data-visit="pearl"],[data-visit="dragonfly"]) {--visit:#9fbfff}
+.visits :is([data-visit="feed"],[data-visit="fry"]) {--visit:#ffc266}
+.visits :is([data-visit="jellies"],[data-visit="moonlight"]) {--visit:#ef9ffa}
+.visits :is([data-visit="turtles"],[data-visit="frog"]) {--visit:#61dfb0}
+.light .visits :is([data-visit="pearl"],[data-visit="dragonfly"]) {--visit:#264fc0}
+.light .visits :is([data-visit="feed"],[data-visit="fry"]) {--visit:#ac4c03}
+.light .visits :is([data-visit="jellies"],[data-visit="moonlight"]) {--visit:#9d30a8}
+.light .visits :is([data-visit="turtles"],[data-visit="frog"]) {--visit:#007452}
+.visits i {color:var(--visit)}
+.visits svg {width:22px;height:22px;stroke-width:1.75}
+.visits button:has(#effectTime:not([hidden])),.visits button:enabled:hover {box-shadow:inset 0 0 0 1px var(--visit)}
+#pondHint {font-size:13px;text-align:center;margin:0 auto 13px}
+#display.feedable {cursor:crosshair}
 .transport {justify-content:space-between;margin:13px 0 16px}
 .transport button {width:46px;height:46px}
 .transport .primary {width:54px;height:54px;border-radius:50%;padding:0}

@@ -60,6 +60,38 @@ async function test(){
           await page.waitForFunction(v=>state.aquarium_mix===v,language==='pl');
           await page.locator('#timerApply').waitFor({state:'hidden'});
         }else assert(await visits.isHidden());
+        const pond=page.locator('#pondVisits');
+        if(module.id==='koi'){
+          assert(await pond.isVisible());
+          for(const name of ['dragonfly','frog','fry','moonlight']){
+            const visit=pond.locator('[data-visit="'+name+'"]');
+            await visit.tap();
+            await visit.locator('#effectTime').waitFor();
+            assert.equal((await status()).pond_event,name);
+            assert(await visit.evaluate(b=>b.scrollWidth<=b.clientWidth+1&&b.clientHeight>=44));
+          }
+          const hint=page.locator('#pondHint');
+          await hint.waitFor();
+          const area=page.locator('#display');
+          await area.scrollIntoViewIfNeeded();
+          const box=await area.boundingBox();
+          const [drop]=await Promise.all([
+            page.waitForRequest(r=>r.url().endsWith('/api/set')&&r.method()==='POST'),
+            page.touchscreen.tap(box.x+box.width*.3,box.y+box.height*.7)
+          ]);
+          assert.deepEqual(drop.postDataJSON(),{action:'feed',bait:[19,44]});
+          await effect.locator('#effectTime').waitFor();
+          assert.equal((await status()).pond_event,'feed');
+          await page.locator('#depth').tap();
+          assert(await hint.isHidden());
+          await page.locator('#depth').tap();
+          await hint.waitFor();
+          await page.locator('#pause').tap();
+          await page.waitForFunction(()=>state.paused);
+          assert(await hint.isHidden()&&await pond.locator('button').first().isDisabled());
+          await page.locator('#pause').tap();
+          await page.waitForFunction(()=>!state.paused);
+        }else assert(await pond.isHidden()&&await page.locator('#pondHint').isHidden());
         assert(await effect.evaluate(b=>document.documentElement.scrollWidth===window.innerWidth&&
           b.scrollWidth<=b.clientWidth+1&&document.getElementById('now').getBoundingClientRect().right<=b.getBoundingClientRect().left+1),
           module.id+' on '+language+' at '+width);
@@ -76,7 +108,7 @@ async function test(){
     await page.waitForFunction(()=>state.effect_remaining_ms===0);
     assert(await page.locator('#effectTime').isHidden());
     assert.deepEqual(errors,[]);
-    console.log('PASS ',initial.modules.length,'scenes, aquarium visits, both languages, narrow screens and replay');
+    console.log('PASS ',initial.modules.length,'scenes, aquarium and pond visits, tap feeding, both languages, narrow screens and replay');
   }finally{await browser.close()}
 }
 test().catch(error=>{console.error(error);process.exitCode=1});

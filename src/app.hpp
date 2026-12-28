@@ -109,6 +109,7 @@ struct App {
     unsigned generation=1,trigger=0;
     int effectRemaining=0,autoRemaining=0;
     tank::Event requested=tank::Event::Shark,encounter=tank::Event::Shark;
+    tank::Bait bait{};
     Time::time_point next_slide{};
     std::atomic<bool> stop{false};
     void choose(const std::string& id);
@@ -125,6 +126,8 @@ struct Renderer {
     double elapsed=0,activated=-1;
     tour::Route route;
     tank::Director aquarium;
+    tank::Event pond=tank::Event::Feed;
+    tank::Meal meal{};
     int interval=0;
     double untilEffect=0;
     bool counting=false;

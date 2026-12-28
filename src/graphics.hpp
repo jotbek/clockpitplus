@@ -72,6 +72,7 @@ struct Input {
     int boost_ms=-1;
     int stable_channel=0;
     tank::Event encounter=tank::Event::Shark;
+    tank::Meal meal{};
 };
 void effects(Frame&,const Input&);
 void motion(Frame&,const Input&);

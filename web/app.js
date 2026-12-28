@@ -3,6 +3,10 @@
 const $=id=>document.getElementById(id);
 const all=selector=>Array.from(document.querySelectorAll(selector));
 const paths={
+  dragonfly:'M12 6v15M10 4a2 2 0 1 1 4 0 2 2 0 1 1-4 0ZM12 10C1-1 0 7 3 9q2 1 9 1C23-1 24 7 21 9q-2 1-9 1Zm0 1C1 11 2 17 6 16q3-1 6-5 3 4 6 5c4 1 5-5-6-5Z',
+  frog:'M4 10Q1 3 7 3q3 0 4 3h2q1-3 4-3 6 0 3 7 6 10-8 10T4 10ZM7 7h.2M17 7h.2M7 13q5 5 10 0',
+  fry:'M7 7q7-8 14 0-7 8-14 0Zm0 0L3 4v6ZM17 7h.2M17 17q-7-8-14 0 7 8 14 0Zm0 0 4-3v6ZM7 17h.2',
+  firefly:'M12 3a9 9 0 1 0 9 12Q8 18 12 3ZM18 3l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z',
   atlas:'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3Zm7-3v17m6-14v17',
   summit:'M2 20 10 5l4 7 3-5 5 13ZM7 11l3 2 2-3',
   spin:'M4 16q-5-7 7-10 10-2 11 4t-14 8l3-3m-3 3 2 4M14 11a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
@@ -365,12 +369,13 @@ function syncEffect(){
   const module=current(),effect=module?.effect,node=$('effect'),bar=$('effectTime');
   node.hidden=!module?.action||showActive()||!!state?.game?.active;
   node.disabled=!online||state.paused||!state.power||!state.brightness||!!state.atlas?.live;
-  const reef=$('reefVisits');
-  reef.hidden=node.hidden||state.id!=='clockwork';
   let active=node;
-  for(const visit of reef.children){
-    visit.disabled=node.disabled;
-    if(!reef.hidden&&visit.dataset.visit===state.aquarium_event)active=visit;
+  for(const [group,id,event] of [[$('reefVisits'),'clockwork',state.aquarium_event],[$('pondVisits'),'koi',state.pond_event]]){
+    group.hidden=node.hidden||state.id!==id;
+    for(const visit of group.children){
+      visit.disabled=node.disabled;
+      if(!group.hidden&&visit.dataset.visit===event)active=visit;
+    }
   }
   if(bar.parentElement!==active)active.append(bar);
   for(const a of bar.getAnimations?.()||[])a.cancel();
@@ -484,7 +489,7 @@ $('power').onclick=()=>send({power:!state.power});
 $('pause').onclick=()=>send(state.power?{paused:!state.paused}:{power:true,paused:false});
 $('overlay').onclick=()=>send({overlay:!state.overlay});
 $('effect').onclick=()=>send({action:current().action});
-for(const b of $('reefVisits').children)b.onclick=()=>send({action:b.dataset.visit});
+for(const b of all('.visits [data-visit]'))b.onclick=()=>send({action:b.dataset.visit});
 function intervalLabel(value){return value?duration(value):tr('Wył.','Off')}
 function syncTimer(){
   const value=state.effect_overrides?.[state.id]??state.auto_effect??0;
@@ -672,6 +677,11 @@ function screen() {
   else if(!Number($('brightness').value))message=tr('Jasność 0%','Brightness 0%');
   else if(!frame||error)message=tr('Czekam na obraz…','Waiting for frame…');
   put('displayMessage',message);
+  const feedable=!message&&!depth&&!$('pondVisits').hidden&&!$('effect').disabled;
+  if($('pondHint').hidden===feedable){
+    $('pondHint').hidden=!feedable;
+    $('display').classList.toggle('feedable',feedable);
+  }
   put('feedLabel',preview==='live'?tr('Na żywo','Live'):preview==='lite'?'Lite':preview==='eco'?'Eco':tr('Podgląd','Preview'));
   $('feed').classList.toggle('live',online&&preview!=='off'&&state.power&&!error);
   $('feedMode').value=preview;
@@ -792,11 +802,13 @@ $('depth').onclick=()=>{
 };
 $('stage').onpointerdown=e=>{
   if(!e.isPrimary||e.button!==0)return;
-  gesture={x:e.clientX,y:e.clientY,angle};
+  gesture={x:e.clientX,y:e.clientY,angle,feed:e.target===$('display')&&!$('pondHint').hidden};
   $('stage').setPointerCapture(e.pointerId);
 };
 $('stage').onpointermove=e=>{
-  if(!gesture||!depth)return;
+  if(!gesture)return;
+  if(Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>9)gesture.feed=false;
+  if(!depth)return;
   angle=Math.max(-65,Math.min(65,gesture.angle+(e.clientX-gesture.x)*.5));
   $('stage').style.setProperty('--angle',angle+'deg');
 };
@@ -804,6 +816,12 @@ $('stage').onpointerup=e=>{
   if(!gesture)return;
   const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
   if(!depth&&Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.6)$(dx>0?'prev':'next').click();
+  else if(gesture.feed&&!$('pondHint').hidden&&Math.hypot(dx,dy)<=9){
+    const box=$('display').getBoundingClientRect();
+    const x=Math.floor(64*(e.clientX-box.left)/box.width);
+    const y=Math.floor(64*(e.clientY-box.top)/box.height);
+    if(x>=0&&x<64&&y>=0&&y<64)send({action:'feed',bait:[x,y]});
+  }
   gesture=null;
 };
 $('stage').onpointercancel=()=>{gesture=null};

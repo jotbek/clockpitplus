@@ -158,8 +158,9 @@ Point resident(int k,float t,Visit visit){
         Point target=k?toward({47,41},{26,34},meet):
                        Point{26+13*std::sin(.54f*a),11+2*std::sin(a*3)};
         return toward(p,target,visit.focus());
-    }}
-    return p;
+    }
+    default:return p;
+    }
 }
 
 void water(Frame& f,float t,float alarm){

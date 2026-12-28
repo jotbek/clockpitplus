@@ -398,6 +398,30 @@ class SimulatorAPI(unittest.TestCase):
                 self.assertIs(self.state()["aquarium_mix"], False)
                 self.assertNotIn("aquarium_event", self.state())
 
+    def test_pond(self):
+        with tempfile.TemporaryDirectory(prefix="clockpit-pond-") as temp:
+            with self.simulator(Path(temp)):
+                self.change(id="koi", auto_effect=30)
+                self.assertNotIn("pond_event", self.state())
+                for action in ("dragonfly", "frog", "fry", "moonlight", "feed"):
+                    response = self.change(action=action)
+                    self.assertEqual(response["pond_event"], action)
+                    self.assertNotIn("aquarium_event", response)
+                    self.assertGreater(response["auto_remaining_ms"], 29000)
+                for rotation in (0, 90, 180, 270):
+                    response = self.request("/api/set", {"rotation": rotation, "action": "feed", "bait": [0, 63]})
+                    self.assertEqual(response["rotation"], rotation)
+                    self.assertEqual(response["pond_event"], "feed")
+                    self.assertNotIn("bait", response)
+                for bad in (None, {}, [5], [1, 2, 3], [7, -1], [64, 12], [1.5, 23], [2, True]):
+                    self.request("/api/set", {"action": "feed", "bait": bad}, 400)
+                self.request("/api/set", {"action": "frog", "bait": [12, 57]}, 400)
+                self.request("/api/set", {"action": "shark"}, 400)
+                self.assertNotIn("pond_event", self.change(id="clockwork"))
+                for invalid in ({"action": "fry"}, {"action": "feed", "bait": [0, 63]}):
+                    self.request("/api/set", invalid, 400)
+                self.assertEqual(self.change(action="feed")["aquarium_event"], "feed")
+
     def test_auto_effects(self):
         with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:
             path = Path(temp)

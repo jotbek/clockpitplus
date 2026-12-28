@@ -55,6 +55,21 @@ Tap the preview label to switch modes. **Live** targets 25 FPS, **Lite** targets
 
 Select **Atlas → Open map**. Search for a street, pan with your finger or mouse, and switch between an overhead view and 3D buildings. Select **Pin view on LED** to leave that view on the clock. [Gestures, terrain and map credits](atlas.md)
 
+### Koi pond
+
+<img src="koi.gif" width="256" alt="Two koi chase a dragonfly, dodge a leaping frog and circle their young. Fireflies gather around a crescent moon.">
+
+Choose **Gallery → Clockpit+ → Koi pond**. Tap or click the water in the flat preview to drop food. Tap a second spot while the koi are swimming to change their course. **Feeding time** always feeds them in the middle.
+
+| Button | Look for |
+|---|---|
+| Dragonfly | The insect skims the water twice. Each koi gets one chance to catch it. |
+| Frog | A frog leaps off a lily pad, catches a gnat and jumps to the far bank. |
+| Baby koi | Six tiny fish leave the reeds and follow the adults in two groups. |
+| Fireflies | A crescent appears on the water. Watch the lights gather around it. |
+
+These visits also happen on their own, with quiet stretches and drifting petals. A button starts a five-second visit at 1×. **Auto effect** sets the interval for feeding. The preview above runs at 1.56×.
+
 ### Aquarium
 
 <img src="aquarium.gif" width="256" alt="A crab juggles a pearl, fish share a meal, jellyfish glow, a hatchling escapes a bubble and a shark passes">

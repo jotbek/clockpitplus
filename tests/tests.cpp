@@ -221,6 +221,74 @@ void aquarium_life(){
     check(renderer.aquarium.ambient<0,"do not cut a slow visit short for a timer");
 }
 
+void pond_life(){
+    using tank::Event;
+    for(int rotation:{0,90,180,270}){
+        const auto bait=tank::Bait::fromScreen(7,46,rotation);
+        App tap;Renderer preview(tap);
+        tap.choose("koi");tap.settings.rotation=rotation;tap.settings.overlay=false;
+        tap.requested=Event::Feed;tap.bait=bait;++tap.trigger;
+        auto mark=preview.render(Time::now());
+        check(mark.get(7,46).r>200,"tap follows panel rotation");
+    }
+    Input in;in.id="koi";in.ms=2740;
+    Frame still,scene;
+    koi(still,in);
+    std::set<std::uint32_t> visitors;
+    hub75::Encoder encoder;
+    hub75::Frame packed;
+    for(auto e:tank::pondEvents){
+        in.encounter=e;
+        for(int ms:{120,820,1510,2270,3340,4230,4810}){
+            in.boost_ms=ms;koi(scene,in);
+            encoder.encode(scene.data,ms,packed,280,160);
+            check(hub75::valid(packed)&&packed.peak<=80,"pond respects the channel limit");
+            if(ms==2270)visitors.insert(checksum(scene));
+        }
+        in.boost_ms=5000;koi(scene,in);
+        check(still.data==scene.data,"a visit rejoins the pond timeline");
+    }
+    check(visitors.size()==tank::pondEvents.size(),"each pond visitor changes the picture");
+    in.encounter=Event::Feed;
+    for(int x:{0,32,63})for(int y:{0,32,63}){
+        in.meal.to={float(x),float(y)};
+        in.boost_ms=0;koi(scene,in);
+        check(scene.get(x,y).r>200,"food lands at the tapped pixel");
+        in.boost_ms=2300;koi(scene,in);
+        int warm=0;
+        for(int u=0;u<64;u++)for(int v=0;v<64;v++){
+            auto c=scene.get(u,v);
+            warm+=c.r>130 && c.g>45;
+        }
+        check(warm>245,"both koi stay in the pond near a bank");
+    }
+    App app;Renderer renderer(app);
+    auto start=Time::now();
+    auto step=[&](int ms){return renderer.render(start+milliseconds(ms));};
+    app.settings.autoEffect=10;
+    app.choose("koi");step(0);
+    app.requested=Event::Frog;++app.trigger;step(100);
+    check(app.encounter==Event::Frog && app.effectRemaining==5000,"frog starts on demand");
+    app.requested=Event::Feed;app.bait={15,48};++app.trigger;step(1700);step(2400);
+    auto previous=renderer.raw;
+    app.bait={55,20};++app.trigger;step(2400);
+    check(renderer.meal.interrupted && renderer.meal.to.x==55,"a second tap redirects the fish");
+    int moved=0;
+    for(int u=0;u<64;u++)for(int v=0;v<64;v++){
+        auto c=previous.get(u,v);
+        if(c.r>160 && c.g>80 && renderer.raw.get(u,v).r<90)moved++;
+    }
+    check(moved<66,"a second drop should not teleport the koi");
+    step(7400);
+    check(!app.effectRemaining,"feeding completes");
+    step(12400);
+    check(app.encounter==Event::Feed && renderer.meal.to.x==31.5f && renderer.meal.to.y==31.5f,
+          "the timer still feeds in the center");
+    app.choose("koi");app.settings.autoEffect=0;step(13000);step(29000);
+    check(!app.effectRemaining && renderer.raw.get(31,31).g>110,
+          "the frog visits naturally with the timer disabled");
+}
+
 void interactions() {
     App app;
     Renderer renderer(app);
@@ -1140,6 +1208,7 @@ int self_test() {
         studio();
         festive();
         new_scenes();
+        pond_life();
         atlas_flights();
         aquarium_life();
         telemetry();
