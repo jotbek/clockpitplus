@@ -1,6 +1,6 @@
 # Clockpit+
 
-A 64×64 RGB matrix clock with 29 interactive scenes and a phone remote. The C++17 renderer runs on a Raspberry Pi Zero 2 W. The web panel starts in English and includes an optional Polish translation. A Linux simulator lets you try the controls without a matrix.
+A 64×64 RGB matrix clock with 30 interactive scenes and a phone remote. The C++17 renderer runs on a Raspberry Pi Zero 2 W. The web panel starts in English and includes an optional Polish translation. A Linux simulator lets you try the controls without a matrix.
 
 ![Black hole, Jellyfish and Fireworks over the city rendered by the C++ engine](docs/showcase.gif)
 
@@ -15,7 +15,11 @@ Choose **Gallery → Clock**, then **Control → Clock face**. Tap a thumbnail t
 - **Horizon** shows hours and minutes above a moving lake. The sun, crescent moon and color palette follow a stylized 24-hour cycle. A thin seconds track runs across the bottom.
 - **Orbit** pairs a sweeping analog dial with day, date and a 24-hour digital readout.
 - **Metro** stacks large white and lime numerals beside a calendar and seconds dial.
-- **Classic** keeps the original staggered digits, seconds border and editable layout. All four faces support **Star dial** and opacity adjustment.
+- **Classic** keeps the original staggered digits, seconds border and editable layout. All four faces support **Light sweep** and opacity adjustment.
+
+![Light sweep on Horizon, Orbit and Metro](docs/light-sweep.gif)
+
+Tap **Light sweep** to see a meteor shower and reflected aurora on Horizon, a set of moving light trails on Orbit, a wave of color inside the digits on Metro, or a star dial and sparks on Classic. The effect leaves the actual time unchanged.
 
 ### Animation overlays
 
@@ -40,7 +44,7 @@ Clockpit+ brings 18 scenes from [Clockpit for Pico W](https://github.com/jotbek/
 | Time and network | Clock, Day cycle, Network address |
 | Motion and geometry | Tunnel 3D, Pulsar 3D, Donut, Spiral, Bounce, Maze, Mandelbrot |
 | Color and simulation | Fire plasma, Game of Life, Matrix rain, Color vortex, Lava, Fireplace, Rainbow, Christmas tree 3D |
-| Clockpit+ originals | Northern lights, Terrain flight, Black hole, Jellyfish, Fireworks over the city, Koi pond, Blue planet, Clockwork, Blue morpho, Lighthouse |
+| Clockpit+ originals | Northern lights, Terrain flight, Black hole, Jellyfish, Fireworks over the city, Koi pond, Blue planet, Clockwork, Blue morpho, Lighthouse, Solar journey |
 | Diagnostics | Device stats |
 
 Choose a favorite, build a slideshow, adjust brightness and speed, rotate the screen or pause a scene. Each scene has a button next to its name on **Control**. Tap it to play a short effect, tap again to restart it. A thin progress bar tracks the effect. Pause freezes the action. The slideshow waits for the effect to finish, and manual navigation clears it.
@@ -49,13 +53,27 @@ Choose a favorite, build a slideshow, adjust brightness and speed, rotate the sc
 
 Open **Gallery → Clockpit+** to find the five scenes shown above. For example, select **Lighthouse** and tap **Thunderstorm** on **Control** to see lightning strike the sea. The preview shows the C++ renderer's 64×64 frames before the LED brightness and color conversion.
 
+### Solar journey
+
+<img src="docs/solar-journey.gif" width="256" alt="The camera descends from a map of eight orbits and visits all eight planets in order">
+
+Open **Gallery → Clockpit+ → Solar journey**. The camera starts above the Sun, descends toward Mercury, visits all eight planets and returns to the map. A row of eight markers shows the current stop. The tour lasts 87 seconds at 1× speed. The preview above runs at 3.75×.
+
+Tap **Next planet** to travel to the next stop. Repeated taps move the destination farther along the route. Playback continues from the new position. **Restart** returns to the orbital map. The scene uses perspective projection, rotating surface maps, moons and depth-tested rings. Sizes, distances and orbital periods are compressed to fit 64×64. The planet order follows [NASA's overview](https://science.nasa.gov/solar-system/planets/).
+
+### Auto effect
+
+Open **Control → Auto effect** to schedule the action button. Choose **Default** for all scenes or **This scene** for an exception. Select a preset or enter 5–3600 seconds, then tap **Apply**. For example, set the default to 30 seconds, then choose **This scene → Off** for Solar journey to let every stop play in full. **Use default** removes an exception.
+
+The timer runs on the Pi with the browser closed. It starts disabled. A manual press or a scene change starts a fresh interval. Pausing, turning off the display, setting zero brightness or playing Studio content suspends the countdown. Speed changes affect the animation and action duration. The interval uses real seconds from one start to the next. If an action is still running when the next interval ends, the clock skips that trigger. The device saves the settings and starts a fresh countdown after a restart.
+
 ### Interactive effects
 
-At normal speed each effect runs for five seconds, except **Boost** (four seconds) and **Open portal** (7.7 seconds). The clock overlay and orientation still apply. The device pages use live readings and show dashes for missing data.
+At normal speed each effect runs for five seconds, except **Boost** and **Next planet** (four seconds) and **Open portal** (7.7 seconds). The clock overlay and orientation still apply. The device pages use live readings and show dashes for missing data.
 
 | Scene | Button | What changes |
 | --- | --- | --- |
-| Clock | Star dial | Three comets trace a dial around the time. |
+| Clock | Light sweep | The face determines whether the light appears in the sky, on the dial or inside the digits. |
 | Fire plasma | Phoenix | A bird rises from the flames, beating its wings. |
 | Game of Life | Gliders | Fleets of gliders leave trails across the evolving colony. |
 | Donut | Link rings | Gold and blue rings spin through each other. |
@@ -82,6 +100,7 @@ At normal speed each effect runs for five seconds, except **Boost** (four second
 | Clockwork | Exploded view | The gears lift out of the watch, turn in space and settle back into place. |
 | Blue morpho | Butterfly swarm | The wings change color as a swarm of tiny butterflies takes flight. |
 | Lighthouse | Thunderstorm | Rain and lightning sweep across the sea as the beacon turns. |
+| Solar journey | Next planet | The camera flies through a burst of starlight to the next planet. |
 | Device stats | Vitals | Three gauges display CPU usage, RAM usage and frame rate. |
 | Network address | Beacon | A sweeping beacon shows the current Wi-Fi signal in dBm. |
 
@@ -146,6 +165,8 @@ For an optional browser check, run a separate simulator without a settings file.
 Run `node tests/youtube.cjs` against the same simulator to test links, search, cancellation, cropping and transfer. This test substitutes a local canvas for the sharing picker and intercepts external requests. Run `node tests/buttons.cjs` to check every effect button in English and Polish on narrow screens.
 
 Run `node tests/faces.cjs` to check all four clock previews, saving, canceling, and compatibility with earlier clock settings.
+
+Run `node tests/timers.cjs` to check interval validation, overrides, pausing and automatic playback with the browser tab closed.
 
 ## Wire the matrix
 

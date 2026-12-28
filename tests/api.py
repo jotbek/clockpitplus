@@ -142,8 +142,8 @@ class SimulatorAPI(unittest.TestCase):
         actions = {module["action"] for module in modules}
         self.assertEqual(len(actions), len(ids))
         self.assertFalse(actions & {"", "prev", "next", "stop_studio", "restart"})
-        self.assertGreaterEqual(len(ids), 29)
-        self.assertTrue({"eclipse","reef","skyline","koi","planet","clockwork","butterfly","lighthouse"}.issubset(ids))
+        self.assertGreaterEqual(len(ids), 30)
+        self.assertTrue({"eclipse","reef","skyline","koi","planet","clockwork","butterfly","lighthouse","solar"}.issubset(ids))
         self.request("/api/thumb/unknown", status=404)
         self.change(power=False)
         previous = self.wait_frame(lambda f: f == BLACK, "power off")
@@ -213,6 +213,7 @@ class SimulatorAPI(unittest.TestCase):
         self.request("/api/set", {"action": "portal"}, 400)
         expected = dict(id="maze", brightness=37, speed=1.75, rotation=270,
                         power=False, paused=True, overlay=True, slideshow=20,
+                        auto_effect=30, effect_overrides={"solar": 0, "maze": 11},
                         playlist=["maze", "aurora"], clock=self.state()["clock"])
         self.change(**expected)
         self.request("/api/state", status=403, Host="clockpit.invalid")
@@ -288,6 +289,27 @@ class SimulatorAPI(unittest.TestCase):
                 self.change(id="tunnel")
                 self.request(finish, key, 409)
                 self.assertEqual(self.state()["studio_remaining"], 0)
+
+    def test_auto_effects(self):
+        with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:
+            path = Path(temp)
+            with self.simulator(path):
+                initial = self.state()
+                self.assertEqual((initial["auto_effect"], initial["effect_overrides"]), (0, {}))
+                for bad in (-1, 1, 4, 3601, 5.1, "10", True, None):
+                    self.request("/api/set", {"auto_effect": bad}, 400)
+                    self.request("/api/set", {"effect_overrides": {"clock": bad}}, 400)
+                for bad in ({"invalid": 5}, [], None, 100):
+                    self.request("/api/set", {"effect_overrides": bad}, 400)
+                self.assertEqual(self.state()["auto_effect"], 0)
+                self.change(id="clock", auto_effect=30, effect_overrides={"clock": 0, "solar": 5})
+                self.assertEqual(self.state()["auto_remaining_ms"], 0)
+                self.assertEqual(self.change(id="solar", paused=True)["auto_remaining_ms"], 5000)
+            with self.simulator(path):
+                s = self.state()
+                self.assertEqual((s["auto_effect"], s["effect_overrides"]), (30, {"clock": 0, "solar": 5}))
+                self.assertEqual(self.change(effect_overrides={})["auto_remaining_ms"], 30000)
+                self.assertEqual(self.change(auto_effect=3600)["auto_remaining_ms"], 3600000)
 
     def test_extended_brightness(self):
         with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:

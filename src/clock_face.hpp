@@ -11,7 +11,7 @@ struct ClockStyle {
 };
 
 struct ClockBounds { int x,y,w,h; };
-void standalone(Frame&,const std::tm&,int millis,const std::string& face);
+void standalone(Frame&,const std::tm&,int millis,const std::string& face,int action);
 ClockBounds drawClock(Frame&,const std::tm&,const std::string& id,const ClockStyle&,
-                      bool keepBackground=false,int millis=0);
+                      bool keepBackground=false,int millis=0,int action=-1);
 }

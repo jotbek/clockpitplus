@@ -110,7 +110,30 @@ void addEffect(Frame& f,const Frame& effect){
 
 // The landscape uses local civil time for its palette and the position of
 // the sun or moon. It is an illustration, independent of GPS and weather.
-void mountains(Frame& f,const std::tm& time,int millis){
+void aurora(Frame& f,float t,float fade){
+    for(int x=0;x<64;x++){
+        float wave=std::sin(.18f*x+2.7f*t)+.64f*std::sin(.36f*x-3.1f*t);
+        float base=42+wave*2.35f;
+        const Color glowColor=hsv(162+58*std::sin(x*.07f+t*1.6f),.88f,1);
+        const float stripe=.74f+.22f*std::cos(x*1.8f+t*4);
+        for(int y=32;y<52;y++){
+            float dy=base-y;
+            float power=unit(1.3f-std::abs(dy)*(dy>0?.16f:.5f))*stripe;
+            Color veil=mix(glowColor,{154,51,255},unit(dy*.22f));
+            f.set(x,y,mix(f.get(x,y),scale(veil,power),.91f*fade));
+        }
+    }
+    for(int i=0;i<5;i++){
+        float u=(t-.78f*i)*1.5f;
+        if(u<=0||u>=1)continue;
+        float x=17+(i*19)%47-19*u,y=32+11*u,p=std::sin(tau*.5f*u);
+        for(int j=0;j<13;j++)
+            if(y-.48f*j>31)dot(f,x+.86f*j,y-.48f*j,{255,182,94},(1-j/13.f)*p*fade);
+        glint(f,x,y,paper,p*fade);
+    }
+}
+
+void mountains(Frame& f,const std::tm& time,int millis,float action,float fade){
     const float s=seconds(time,millis);
     const float hours=time.tm_hour+(time.tm_min+s/60)/60;
     const float t=60*time.tm_min+s;
@@ -139,6 +162,7 @@ void mountains(Frame& f,const std::tm& time,int millis){
         if(!daytime)k*=unit(std::sqrt((dx-2.5f)*(dx-2.5f)+(dy+1.6f)*(dy+1.6f))-3.2f);
         if(k>0)f.set(x,y,mix(f.get(x,y),light,k));
     }
+    if(fade>0)aurora(f,action,fade);
     // Silhouettes with a few bright snow facets on the light-facing slopes.
     static constexpr int farY[]={43,46,41,45,47,45,48,46,49,46,47,42,45,40,44,47,42};
     for(int x=0;x<64;x++){
@@ -158,14 +182,15 @@ void mountains(Frame& f,const std::tm& time,int millis){
             const float dx=x-sunX+2.6f*std::sin(y*11+t*2.7f);
             const float ripple=unit(.5f+.45f*std::sin(t*2.65f+y*5+x*.34f)+.24f*std::sin(x*1.4f-y));
             Color water=mix({7,14,65},horizon,(.12f+.55f*ripple)*(1-v));
-            f.set(x,y,mix(water,light,unit(1.3f-std::abs(dx)/(5+v*7))*(.36f+ripple*.64f)));
+            Color reflected=mix(water,light,unit(1.3f-std::abs(dx)/(5+v*7))*(.36f+ripple*.64f));
+            if(fade>0)reflected=mix(reflected,f.get(x,39+(58-y)/2),fade*ripple*.88f);
+            f.set(x,y,reflected);
         }
     }
 }
 
-void horizon(Frame& f,const Frame& effect,const std::tm& time,int millis){
-    mountains(f,time,millis);
-    addEffect(f,effect);
+void horizon(Frame& f,const std::tm& time,int millis,float action,float fade){
+    mountains(f,time,millis,action,fade);
     static const Numerals<12,20> type;
     const auto date=caption::pair(time.tm_mday);
     caption::center(f,11,3,day(time),ice);
@@ -199,7 +224,7 @@ void hand(Frame& f,float angle,float radius,float tail,float width,Color tint){
     }
 }
 
-void orbit(Frame& f,const Frame& effect,const std::tm& time,int millis){
+void orbit(Frame& f,const Frame& effect,const std::tm& time,int millis,float action,float fade){
     const float s=seconds(time,millis);
     const float minutes=time.tm_min+s/60;
     const float hours=time.tm_hour%12+minutes/60;
@@ -220,6 +245,18 @@ void orbit(Frame& f,const Frame& effect,const std::tm& time,int millis){
         dot(f,31.5f+31*std::sin(a),31.5f-31*std::cos(a),mix(ruby,amber,i/42.f),1.9f*(1-i/42.f));
     }
     addEffect(f,effect);
+    if(fade>0)for(int k=0;k<3;k++){
+        const float direction=k*tau/3+action*.74f;
+        const float a=std::sin(direction),b=std::cos(direction);
+        for(int j=0;j<53;j++){
+            const float p=action*4.4f+k*tau/3-j*.065f;
+            float u=24*std::cos(p),v=9*std::sin(p);
+            float x=31.5f+u*b-v*a,y=31.5f+u*a+v*b;
+            Color c=hsv(175+k*120+j,.84f,1);
+            dot(f,x,y,c,(1-j/53.f)*fade*1.35f);
+            if(j==0)glint(f,x,y,c,fade);
+        }
+    }
     hand(f,hours*tau/12,13,2,2.9f,{3,13,29});
     hand(f,hours*tau/12,13,2,1.86f,ice);
     hand(f,minutes*tau/60,22,3,1.95f,{3,13,29});
@@ -239,8 +276,7 @@ void orbit(Frame& f,const Frame& effect,const std::tm& time,int millis){
     window(43,caption::pair(time.tm_hour)+":"+caption::pair(time.tm_min),paper);
 }
 
-void metro(Frame& f,const Frame& effect,const std::tm& time,int millis){
-    addEffect(f,effect);
+void metro(Frame& f,const std::tm& time,int millis){
     static const Numerals<17,26> type;
     for(int i=0;i<2;++i){
         int x=3+20*i;
@@ -263,11 +299,33 @@ void metro(Frame& f,const Frame& effect,const std::tm& time,int millis){
 }
 } // namespace
 
-void standalone(Frame& f,const std::tm& time,int millis,const std::string& face){
+void standalone(Frame& f,const std::tm& time,int millis,const std::string& face,int action){
     const Frame effect=f;
     f.clear();
-    if(face=="orbit")orbit(f,effect,time,millis);
-    else if(face=="metro")metro(f,effect,time,millis);
-    else horizon(f,effect,time,millis);
+    const float t=action*.001f,fade=envelope(t);
+    if(face=="orbit")orbit(f,effect,time,millis,t,fade);
+    else {
+        const bool stack=face=="metro";
+        if(stack)metro(f,time,millis);
+        else horizon(f,time,millis,t,fade);
+        if(fade<=0)return;
+        // Recolour the coverage mask itself. No extra light spills into
+        // counters or the small spaces between the digits.
+        for(int x=0;x<(stack?41:64);++x)for(int y=stack?3:12;y<(stack?61:32);++y){
+            Color p=f.get(x,y);
+            const int lum=std::max({p.r,p.g,p.b});
+            if(!lum)continue;
+            float wave=x*.018f+y*.012f-t*.73f;
+            float crest=unit(1-std::abs(phase(wave)-.5f)*9);
+            Color color=hsv(360*phase(wave*.53f+.13f*t),.78f-.73f*crest,1);
+            f.set(x,y,mix(p,scale(color,lum/255.f),(stack?.97f:.72f)*fade));
+        }
+        if(stack)for(int k=0;k<44;k++){
+            float u=phase(t*.57f+fx::random(k+337));
+            float x=(k%3==0?1:k%3==1?41:62)+std::sin(k+t*4)*1.3f;
+            float y=k%2?u*64:(1-u)*64;
+            dot(f,x,y,hsv(k*74+t*124,.92f,1),2.1f*fade*u*(1-u)*4);
+        }
+    }
 }
 } // namespace cp

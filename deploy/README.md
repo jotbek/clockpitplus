@@ -91,6 +91,19 @@ For each chunk use `Content-Type: application/octet-stream`. Prefix the row-majo
 
 One pending clip and one active clip can coexist. Each uses at most 3.52 MiB for pixels. A new upload replaces the pending one. The server discards stalled transfers after 60 seconds. A completed transfer starts only after `finish` and preserves the previous scene. Starting another Studio design, selecting a scene or sending a power or action command invalidates pending transfers.
 
+### Automatic effects API
+
+Send `auto_effect` to `api/set` to change the default interval. Send `effect_overrides` to replace the entire map of exceptions. The server validates all scene IDs and intervals before saving. Zero disables the action. Positive values are integers from 5 through 3600 in seconds. Omit a scene from the map to inherit the default. Existing configurations start with both features off.
+
+```json
+{
+  "auto_effect": 30,
+  "effect_overrides": { "clock": 60, "solar": 0 }
+}
+```
+
+`api/state` includes the settings, `auto_remaining_ms` until the next opportunity and `effect_remaining_ms` for the currently playing action. The first is a wall-time countdown that pauses with playback. The second uses animation time. Neither countdown is written to the SD card.
+
 ### Clock style API
 
 Set `overlay` to show the clock on animations. The standalone Clock uses `clock.face` independently of the overlay switch. Only Classic shares the overlay's font, size and layout. Opacity applies to all faces. Device pages and temporary Studio clips keep their own layout. Send a partial `clock` object to `api/set` to update selected properties. For example, this places a digital clock near the top right.

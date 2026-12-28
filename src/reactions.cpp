@@ -6,6 +6,12 @@ using namespace fx;
 
 void dial(Frame& f,const Input& input,float t,float fade){
     const float second=input.local.tm_sec*tau/60.f;
+    for(int i=0;i<42;i++){
+        const float p=phase(t*.61f+fx::random(i+71));
+        const float a=i*tau/42+.41f*t,r=8+25*p;
+        dot(f,31.5f+r*std::sin(a),31.5f-r*std::cos(a),hsv(i*42+t*70,.75f,1),
+            1.65f*fade*std::sin(p*tau*.5f));
+    }
     for(int i=0;i<60;i++){
         const float a=i*tau/60,dx=std::sin(a),dy=-std::cos(a);
         float mark=30.f-7*std::sin(3*a-t*4)*(1-fade);

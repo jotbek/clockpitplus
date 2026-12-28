@@ -65,15 +65,15 @@ struct Face {
 bool cornerScene(const std::string& id){
     return id=="tunnel" || id=="pulsar" || id=="spiral" || id=="eclipse" ||
            id=="reef" || id=="skyline" || id=="koi" || id=="planet" ||
-           id=="clockwork" || id=="butterfly" || id=="lighthouse";
+           id=="clockwork" || id=="butterfly" || id=="lighthouse" || id=="solar";
 }
 }
 
-ClockBounds drawClock(Frame& f,const std::tm& time,const std::string& id,const ClockStyle& style,bool keepBackground,int millis){
+ClockBounds drawClock(Frame& f,const std::tm& time,const std::string& id,const ClockStyle& style,bool keepBackground,int millis,int action){
     const bool alone=id=="clock",autoPlace=style.layout=="auto";
     if(alone && style.face!="classic"){
         if(!keepBackground)f.clear();
-        standalone(f,time,millis,style.face);
+        standalone(f,time,millis,style.face,action);
         if(style.opacity<100)
             for(auto& c:f.data)c=std::uint8_t((c*style.opacity+50)/100);
         return {0,0,side,side};

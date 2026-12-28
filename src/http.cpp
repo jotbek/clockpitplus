@@ -54,15 +54,18 @@ ClockStyle clockChange(ClockStyle c,const J& j){
 J configuration(const Settings&s){
     return {{"id",s.id},{"speed",s.speed},{"overlay",s.overlay},{"brightness",s.brightness},
             {"paused",s.paused},{"power",s.power},{"rotation",s.rotation},
-            {"slideshow",s.slideshow},{"playlist",s.playlist},{"clock",clockConfig(s.clock)}};
+            {"slideshow",s.slideshow},{"playlist",s.playlist},{"clock",clockConfig(s.clock)},
+            {"auto_effect",s.autoEffect},{"effect_overrides",s.effectOverrides}};
 }
 struct PlaybackChange {
     Settings settings;
     bool select,stop_clip,pulse,reschedule;
 
     void publish(App& a) {
+        const bool retime=select || pulse || a.settings.interval()!=settings.interval();
         if(select)a.choose(settings.id);
         a.settings=std::move(settings);
+        if(retime)a.autoRemaining=a.settings.interval()*1000;
         if(stop_clip)a.clip.reset();
         if(pulse){
             ++a.trigger;
@@ -73,7 +76,22 @@ struct PlaybackChange {
 };
 PlaybackChange prepare(Settings s,const J& j,int maxBrightness) {
     keys(j,{"id","brightness","speed","overlay","power","paused","rotation",
-            "slideshow","playlist","action","clock"});
+            "slideshow","playlist","action","clock","auto_effect","effect_overrides"});
+    const auto period=[](const J& item){
+        int seconds=integer(item,0,3600);
+        check(!seconds || seconds>=5);
+        return seconds;
+    };
+    if(j.contains("auto_effect"))s.autoEffect=period(j.at("auto_effect"));
+    if(j.contains("effect_overrides")){
+        const auto& values=j.at("effect_overrides");
+        check(values.is_object() && values.size()<=std::size(modules));
+        s.effectOverrides.clear();
+        for(auto it=values.begin();it!=values.end();++it){
+            check(known(it.key()));
+            s.effectOverrides[it.key()]=period(it.value());
+        }
+    }
     if(j.contains("id")){
         s.id=j.at("id").get<std::string>();check(known(s.id));
         s.power=true;s.paused=false;
@@ -161,6 +179,7 @@ J state(App&a,bool proxy) {
     std::unique_lock<std::mutex> g(a.guard);
     auto cfg=a.settings;
     const int effectRemaining=a.effectRemaining;
+    const int autoRemaining=a.autoRemaining;
     const int maxBrightness=a.maxBrightness;
     auto m=a.metrics;
     auto s=a.stats;
@@ -179,6 +198,7 @@ J state(App&a,bool proxy) {
     out["studio_frames"]=frames;
     out["studio_fps"]=fps;
     out["effect_remaining_ms"]=effectRemaining;
+    out["auto_remaining_ms"]=autoRemaining;
     out["modules"]=J::array();
     for(auto& d:modules)out["modules"].push_back({{"id",d.id},{"pl",d.pl},{"en",d.en},
         {"group",d.group},{"action",d.action},
@@ -296,11 +316,13 @@ void serve(App& a,int port,const std::string& state_file) {
             auto background=a.clockBackground;
             const auto time=a.clockTime;
             const int millis=a.clockMillis;
+            const int action=a.clockScene=="clock" && a.effectRemaining ?
+                moduleFor("clock")->duration_ms-a.effectRemaining : -1;
             auto scene=a.clockScene;
             g.unlock();
             const bool standalone=scene=="clock";
             if(scene.empty() || scene=="telemetry" || scene=="networkaddress")scene="clock";
-            auto b=drawClock(background,time,scene,clockChange(cfg,draft),standalone,millis);
+            auto b=drawClock(background,time,scene,clockChange(cfg,draft),standalone,millis,action);
             r.set_header("X-Clock-Bounds",std::to_string(b.x)+","+std::to_string(b.y)+","+
                          std::to_string(b.w)+","+std::to_string(b.h));
             r.set_content(rgb_bytes(background),"application/octet-stream");

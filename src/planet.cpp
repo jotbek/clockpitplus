@@ -98,8 +98,23 @@ struct Atlas {
     }
 };
 
-void globe(Frame& f,const Atlas& a,float turns){
+const Atlas& earthAtlas(){
+    static const Atlas earth;
+    return earth;
+}
+
+Color surface(const Atlas& a,float longitude,int y,float clouds){
     const Color colors[]={{7,90,246},{33,197,97},{232,175,79},{196,243,255},{96,222,102}};
+    float u=Atlas::W*phase(longitude);
+    int i=int(u)%Atlas::W,j=(i+1)%Atlas::W;
+    Color base=mix(colors[a.land[y][i]],colors[a.land[y][j]],u-int(u));
+    float dx=Atlas::W*phase(clouds);
+    int l=int(dx)%Atlas::W;
+    float mist=a.cloud[y][l]+(dx-int(dx))*(a.cloud[y][(l+1)%Atlas::W]-a.cloud[y][l]);
+    return mix(base,{231,251,255},mist/255);
+}
+
+void globe(Frame& f,const Atlas& a,float turns){
     for(int x=0;x<64;x++)for(int y=0;y<64;y++){
         const auto& p=a.view[x][y];
         if(p.y<0){
@@ -107,14 +122,9 @@ void globe(Frame& f,const Atlas& a,float turns){
             continue;
         }
         float u=Atlas::W*phase(p.lon+turns);
-        int i=int(u)%Atlas::W,j=(i+1)%Atlas::W;
-        int tile=a.land[p.y][i],other=a.land[p.y][j];
+        int tile=a.land[p.y][int(u)%Atlas::W];
         float sunlight=smooth((p.lit+.16f)*2.1f);
-        Color base=mix(colors[tile],colors[other],u-int(u));
-        float dx=Atlas::W*phase(p.lon+turns*1.25f);
-        int l=int(dx)%Atlas::W;
-        float mist=a.cloud[p.y][l]+(dx-int(dx))*(a.cloud[p.y][(l+1)%Atlas::W]-a.cloud[p.y][l]);
-        base=mix(base,{231,251,255},mist/255);
+        Color base=surface(a,p.lon+turns,p.y,p.lon+turns*1.25f);
         Color shaded=scale(base,.13f+(.59f+.38f*unit(p.lit))*sunlight);
         if(!tile)shaded=mix(shaded,{73,222,255},p.spec*.84f);
         f.set(x,y,mix(shaded,{80,217,255},p.edge*(.36f+.59f*sunlight)));
@@ -188,8 +198,11 @@ void rocket(Frame& f,float t,bool front){
 }
 } // namespace
 
+Color earthTexture(float longitude,float latitude,float clouds){
+    return surface(earthAtlas(),longitude,std::clamp(int(latitude*Atlas::H),0,Atlas::H-1),clouds);
+}
+
 void planet(Frame& f,const Input& input){
-    static const Atlas earth;
     const float turns=float(input.ms%104000)/26000-.085f;
     const float t=float(input.ms%24000)*fx::tau/24000;
     const float a=t*3+1.62f;
@@ -204,7 +217,7 @@ void planet(Frame& f,const Input& input){
     }
     if(std::sin(a)<0)moon(f,a);
     rocket(f,age,false);
-    globe(f,earth,turns);
+    globe(f,earthAtlas(),turns);
     if(std::sin(a)>=0)moon(f,a);
     rocket(f,age,true);
 }

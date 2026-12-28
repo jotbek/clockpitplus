@@ -341,6 +341,7 @@ function tick() {
     time=new Date(1000*(h*3600+m*60+s+elapsed)).toISOString().slice(11,19);
   }
   put('deviceTime',time);
+  if(state && online)syncTimer();
   if(showActive())put('remaining',duration(Math.max(0,Math.ceil(state.studio_remaining-elapsed))));
 }
 function syncEffect(){
@@ -448,6 +449,97 @@ $('power').onclick=()=>send({power:!state.power});
 $('pause').onclick=()=>send(state.power?{paused:!state.paused}:{power:true,paused:false});
 $('overlay').onclick=()=>send({overlay:!state.overlay});
 $('effect').onclick=()=>send({action:current().action});
+function intervalLabel(value){return value?duration(value):tr('Wył.','Off')}
+function syncTimer(){
+  const value=state.effect_overrides?.[state.id]??state.auto_effect??0;
+  const clock=$('autoCountdown');
+  clock.hidden=!value;
+  put('effectInterval',intervalLabel(value));
+  if(!value)return;
+  if(state.paused||!state.power||!state.brightness||showActive())return put('autoCountdown',tr('Pauza','Paused'));
+  const ms=Math.max(0,(state.auto_remaining_ms??value*1000)-(performance.now()-lastStatus));
+  const left=Math.ceil(ms/1000);
+  put('autoCountdown',Math.floor(left/60)+':'+String(left%60).padStart(2,'0'));
+}
+$('autoEffect').onclick=()=>{
+  if(!online||!state)return;
+  const id=state.id,module=byId(id),name=nameOf(module);
+  const labelText=module.effect[language]||module.action;
+  const box=el('div',null,'timerEditor');
+  const scope=el('div',null,'clockOptions'),presets=el('div',null,'timerPresets');
+  const title=el('strong'),help=el('p'),error=el('p',null,'clockIssue');
+  const caption=el('p',tr(
+    'Czas płynie podczas odtwarzania na matrycy. Ręczne włączenie efektu lub zmiana sceny zeruje licznik. Trwający efekt pomija kolejne wyzwolenie.',
+    'Counts active playback time on the clock. A manual press or scene change restarts the timer. If the effect is still playing, that turn is skipped.'));
+  const field=el('div',null,'row timerCustom'),seconds=el('input');
+  const description=el('label',tr('Własny odstęp','Custom interval'));
+  seconds.type='number';seconds.min=5;seconds.max=3600;seconds.step=1;seconds.inputMode='numeric';
+  seconds.id='timerSeconds';description.htmlFor=seconds.id;
+  field.append(description,seconds,el('span',tr('s','sec')));
+  const global=button(tr('Domyślnie','Default'),()=>selectScope(false),'clockOption');
+  const local=button(tr('Ta scena','This scene'),()=>selectScope(true),'clockOption');
+  global.id='timerDefault';local.id='timerScene';
+  scope.append(global,local);
+  const buttons=[];
+  let custom=false,chosen,sceneOnly;
+  for(const period of [0,10,15,30,60,120,300,600]){
+    const b=button(intervalLabel(period),()=>choose(period),'subtle');
+    b.dataset.seconds=String(period);
+    buttons.push([period,b]);presets.append(b);
+  }
+  const inherit=button(null,()=>choose(null),'subtle timerInherit','undo');
+  inherit.id='timerInherit';inherit.append(el('span'));
+  const apply=button(tr('Zastosuj','Apply'),async()=>{
+    if(custom&&!validPeriod(chosen)){seconds.reportValidity();return}
+    apply.disabled=true;
+    const settings={};
+    if(sceneOnly){
+      const overrides={...state.effect_overrides};
+      if(chosen===null)delete overrides[id];
+      else overrides[id]=chosen;
+      settings.effect_overrides=overrides;
+    }else settings.auto_effect=chosen;
+    const ok=await send(settings);
+    if(!box.isConnected)return;
+    if(ok){
+      closeModal();
+      toast(tr('Zapisano odstęp efektu','Effect interval saved'));
+    }else{
+      error.textContent=tr('Nie udało się zapisać. Spróbuj ponownie.','Could not save. Try again.');
+      error.hidden=false;apply.disabled=false;
+    }
+  },'primary','check');
+  apply.id='timerApply';
+  function show(){
+    const invalid=custom&&(!seconds.value||!seconds.validity.valid||!validPeriod(chosen));
+    error.hidden=!invalid;apply.disabled=!!invalid;
+    if(invalid)error.textContent=tr('Wpisz od 5 do 3600 pełnych sekund.','Enter 5 to 3600 whole seconds.');
+    for(const [v,b] of buttons)pressed(b,chosen===v);
+    pressed(inherit,chosen===null);
+    const interval=chosen??state.auto_effect;
+    const short=state.slideshow && interval>=state.slideshow;
+    help.textContent=short?tr('Pokaz może zmienić scenę przed uruchomieniem efektu.','The slideshow may switch scenes before this effect starts.'):
+      sceneOnly?tr('Ustawienie dotyczy tylko tej sceny.','Only this scene uses this setting.'):
+      tr('Dotyczy wszystkich scen bez własnego odstępu.','Used by every scene without its own interval.');
+  }
+  function choose(value){
+    chosen=value;custom=false;seconds.value=value||'';seconds.placeholder='5–3600';
+    show();
+  }
+  function selectScope(perScene){
+    sceneOnly=perScene;pressed(local,sceneOnly);pressed(global,!sceneOnly);
+    inherit.hidden=!sceneOnly;
+    title.textContent=sceneOnly?name+' · '+labelText:tr('Domyślny odstęp efektów','Default effect interval');
+    inherit.querySelector('span').textContent=tr('Użyj domyślnego','Use default')+' · '+intervalLabel(state.auto_effect);
+    choose(sceneOnly?(state.effect_overrides?.[id]??null):state.auto_effect);
+  }
+  seconds.oninput=()=>{custom=true;chosen=seconds.valueAsNumber;show()};
+  seconds.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();apply.click()}};
+  box.append(scope,title,presets,field,error,inherit,help,caption,apply);
+  selectScope(state.effect_overrides?.[id]!==undefined);
+  modal(tr('Autoefekt','Auto effect'),box);
+  $('modal').scrollTop=0;
+};
 $('stopSlides').onclick=()=>send({slideshow:0});
 $('stopStudio').onclick=()=>send({action:'stop_studio'});
 for(const action of ['prev','next','restart'])$(action).onclick=()=>send({action});
@@ -1013,7 +1105,15 @@ $('exportStats').onclick=()=>{
 
 function settingsData(s) {
   const {rotation,slideshow,playlist,power,paused}=s;
-  return {...sceneData(s),rotation,slideshow,playlist,power,paused};
+  return {...sceneData(s),rotation,slideshow,playlist,power,paused,
+    auto_effect:s.auto_effect??0,effect_overrides:{...s.effect_overrides}};
+}
+function validPeriod(s){return Number.isInteger(s)&&(s===0||s>=5&&s<=3600)}
+function validTimers(s){
+  if(s.auto_effect!==undefined&&!validPeriod(s.auto_effect))return false;
+  const overrides=s.effect_overrides;
+  return overrides===undefined||!!overrides&&typeof overrides==='object'&&!Array.isArray(overrides)&&
+    Object.entries(overrides).every(([key,v])=>byId(key)&&validPeriod(v));
 }
 $('backup').onclick=()=>{
   const data={clockpit:1,settings:settingsData(state),favorites:[...favorites],scenes:scenes.filter(validScene)};
@@ -1024,7 +1124,7 @@ function validBackup(data) {
   if(data?.clockpit!==1||!data.settings)return false;
   const s=data.settings;
   const ids=list=>Array.isArray(list)&&list.every(byId)&&new Set(list).size===list.length;
-  return validScene({...s,name:'x'})&&[0,90,180,270].includes(s.rotation)&&
+  return validScene({...s,name:'x'})&&validTimers(s)&&[0,90,180,270].includes(s.rotation)&&
     Number.isInteger(s.slideshow)&&(s.slideshow===0||s.slideshow>=5&&s.slideshow<=3600)&&
     typeof s.power==='boolean'&&typeof s.paused==='boolean'&&ids(s.playlist)&&ids(data.favorites)&&
     Array.isArray(data.scenes)&&data.scenes.length<=24&&data.scenes.every(validScene);

@@ -388,6 +388,21 @@ dialog::backdrop {background:#06090dc9;backdrop-filter:blur(4px)}
 }
 
 /* Clock layout editor. The preview uses logical pixels before panel rotation. */
+#autoEffect {width:100%;padding:0 10px;background:var(--raised);font-size:13px;font-weight:550;gap:8px;min-height:40px}
+#autoEffect svg {width:16px;height:16px;color:var(--sub)}
+#effectInterval {font-size:13px;color:var(--sub)}
+#autoCountdown {font:600 13px var(--mono);color:var(--accent);min-width:44px;text-align:right}
+.timerEditor {display:flex;flex-direction:column;gap:13px}
+.timerEditor strong {font-size:16px}
+.timerEditor p {font-size:13px;color:var(--dim);line-height:1.45}
+.timerEditor .clockIssue {color:var(--error)}
+.timerPresets {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.timerPresets button {padding:0 2px;font-size:13px}
+.timerEditor .subtle[aria-pressed=true] {background:var(--tint);box-shadow:inset 0 0 0 1px var(--accent);color:var(--accent)}
+.timerCustom {font-size:14px;gap:7px;color:var(--sub)}
+.timerCustom label {margin-right:auto}
+#timerSeconds {width:96px;font-size:16px;min-height:42px}
+.timerEditor .primary {min-height:44px}
 .clockActions {column-gap:5px}
 #currentFace {color:var(--sub);font-size:14px;gap:8px;font-weight:550}
 #currentFace svg {width:17px;height:17px;color:var(--accent)}

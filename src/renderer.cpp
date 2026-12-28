@@ -191,6 +191,7 @@ void scene(Frame&f,const Input&in,const Metrics&m,const Stats&s,const std::strin
     else if(id=="clockwork")clockwork(f,in);
     else if(id=="butterfly")butterfly(f,in);
     else if(id=="lighthouse")lighthouse(f,in);
+    else if(id=="solar")solar(f,in);
     else{
         effects(f,in);
         motion(f,in);
@@ -225,6 +226,7 @@ void make_thumbs(App& a) {
         if(in.id=="reef")in.ms=3000;
         if(in.id=="skyline")in.ms=900;
         if(in.id=="lighthouse")in.ms=0;
+        if(in.id=="solar")in.ms=tour::landing(5)+2300;
         if(in.id=="telemetry")in.ms=5000;
         if(in.id=="daycycle")in.local.tm_hour=17;
         scene(f,in,a.metrics,a.stats,a.url);
@@ -235,7 +237,8 @@ void make_thumbs(App& a) {
 void App::plan(){next_slide=Time::now()+seconds(settings.slideshow);}
 void App::choose(const std::string& id){
     settings.id=id;settings.paused=false;settings.power=true;
-    clip.reset();++generation;trigger=0;effectRemaining=0;plan();
+    clip.reset();++generation;trigger=0;effectRemaining=0;
+    autoRemaining=settings.interval()*1000;plan();
 }
 void App::step(int direction,bool automatic){
     std::vector<std::string> ids;
@@ -260,15 +263,31 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     Metrics metrics=app.metrics;
     Stats stats=app.stats;
     g.unlock();
-    if(reset){elapsed=0;activated=-1;}
-    else if(!clip && !was_studio && !cfg.paused && cfg.power)
-        elapsed+=duration<double,std::milli>(now-last).count()*cfg.speed;
+    const double delta=reset?0:std::max(0.,duration<double,std::milli>(now-last).count());
+    if(reset){elapsed=0;activated=-1;route={};}
+    else if(!clip && !was_studio && !cfg.paused && cfg.power)elapsed+=delta*cfg.speed;
     last=now;
-    if(pulse)activated=elapsed;
+    // Measure real playback time. Slowing the animation extends an effect,
+    // but leaves the requested start interval unchanged. Skip busy slots.
+    const int period=cfg.interval()*1000;
+    const bool running=period && cfg.power && cfg.brightness && !cfg.paused && !clip;
+    const int length=moduleFor(cfg.id)->duration_ms;
+    if(reset || interval!=period || pulse)untilEffect=period;
+    else if(running && counting){
+        untilEffect-=delta;
+        if(untilEffect<=0){
+            if(activated<0 || elapsed-activated>=length)pulse=true;
+            untilEffect+=period*(1+std::floor(-untilEffect/period));
+        }
+    }
+    counting=running;interval=period;
+    if(pulse){
+        activated=elapsed;
+        if(cfg.id=="solar")route.advance(elapsed);
+    }
     int remaining=0,effect=-1;
     if(activated>=0){
         const auto age=std::int64_t(elapsed-activated);
-        const int length=moduleFor(cfg.id)->duration_ms;
         if(age<length){remaining=length-int(age);effect=int(age);}
         // The original portal sets a new phase for the 16 second pulsar cycle.
         if(cfg.id=="pulsar")effect=int(age%16000);
@@ -278,6 +297,7 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     const bool relight=treePWM && !clip && cfg.brightness!=outputBrightness;
     if(reset || (!cfg.paused && cfg.power && !clip) || (was_studio && !clip) || relight){
         Input in;in.id=cfg.id;in.ms=std::int64_t(elapsed);in.reset=reset;
+        if(cfg.id=="solar")in.ms=route.sample(elapsed);
         if(treePWM)in.stable_channel=hub75::stableChannel(cfg.brightness,pwmCeiling);
         // A paused tree can change exposure without advancing the clock or motion.
         if(relight && cfg.paused && !reset)in.local=localTime;
@@ -306,11 +326,14 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
         }
     }
     else if(cfg.id=="clock" || (cfg.overlay && cfg.id!="telemetry" && cfg.id!="networkaddress"))
-        drawClock(out,localTime,cfg.id,cfg.clock,true,localMillis);
+        drawClock(out,localTime,cfg.id,cfg.clock,true,localMillis,effect);
     out=rotate(out,cfg.rotation);
     if(!cfg.power)out.clear();
     g.lock();
-    if(generation==app.generation && trigger==app.trigger)app.effectRemaining=remaining;
+    if(generation==app.generation && trigger==app.trigger){
+        app.effectRemaining=remaining;
+        if(app.settings.interval()==cfg.interval())app.autoRemaining=int(std::ceil(untilEffect));
+    }
     app.preview=out;
     app.clockBackground=raw;
     app.clockTime=localTime;

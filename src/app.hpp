@@ -1,6 +1,7 @@
 #pragma once
 #include "graphics.hpp"
 #include "clock_face.hpp"
+#include "solar.hpp"
 #include "metrics.hpp"
 #include <atomic>
 #include <chrono>
@@ -16,7 +17,7 @@ struct Module {
     int duration_ms=5000;
 };
 inline constexpr Module modules[]={
-    {"clock","Zegar","Clock","classic","dial","Star dial","Gwiezdna tarcza"},
+    {"clock","Zegar","Clock","classic","dial","Light sweep","Fala światła"},
     {"fireplasma","Ognista plazma","Fire plasma","classic","phoenix","Phoenix","Feniks"},
     {"gameoflife","Gra w życie","Game of Life","classic","gliders","Gliders","Szybowce"},
     {"donut","Torus 3D","Donut","classic","link","Link rings","Połącz pierścienie"},
@@ -43,6 +44,7 @@ inline constexpr Module modules[]={
     {"clockwork","Mechanizm zegarka","Clockwork","plus","explode","Exploded view","Rozłóż zegarek"},
     {"butterfly","Motyl Morpho","Blue morpho","plus","flutter","Butterfly swarm","Rój motyli"},
     {"lighthouse","Latarnia morska","Lighthouse","plus","storm","Thunderstorm","Burza"},
+    {"solar","Układ Słoneczny","Solar journey","plus","jump","Next planet","Kolejna planeta",4000},
     {"telemetry","Device stats","Device stats","device","vitals","Vitals","Vitals"},
     {"networkaddress","Adres sieciowy","Network address","device","beacon","Beacon","Sygnał"}
 };
@@ -58,6 +60,12 @@ struct Settings {
     bool power=true,paused=false,overlay=false;
     ClockStyle clock;
     std::vector<std::string> playlist;
+    int autoEffect=0;
+    std::map<std::string,int> effectOverrides;
+    int interval()const{
+        const auto i=effectOverrides.find(id);
+        return i==effectOverrides.end()?autoEffect:i->second;
+    }
 };
 struct Stats {
     double fps=0,scan_hz=0,render_ms=0;
@@ -91,7 +99,7 @@ struct App {
     bool simulate=false,hardware_pwm=false;
     int maxBrightness=255;
     unsigned generation=1,trigger=0;
-    int effectRemaining=0;
+    int effectRemaining=0,autoRemaining=0;
     Time::time_point next_slide{};
     std::atomic<bool> stop{false};
     void choose(const std::string& id);
@@ -106,6 +114,10 @@ struct Renderer {
     int outputBrightness=255;
     unsigned generation=0,trigger=0;
     double elapsed=0,activated=-1;
+    tour::Route route;
+    int interval=0;
+    double untilEffect=0;
+    bool counting=false;
     Time::time_point last{};
     bool was_studio=false;
     explicit Renderer(App& a):app(a){}

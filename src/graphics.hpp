@@ -80,6 +80,8 @@ void skyline(Frame&,const Input&);
 void christmas(Frame&,const Input&);
 void koi(Frame&,const Input&);
 void planet(Frame&,const Input&);
+Color earthTexture(float longitude,float latitude,float clouds);
+void solar(Frame&,const Input&);
 void clockwork(Frame&,const Input&);
 void butterfly(Frame&,const Input&);
 void lighthouse(Frame&,const Input&);

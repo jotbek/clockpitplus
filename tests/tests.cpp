@@ -82,7 +82,7 @@ void new_scenes() {
     hub75::Frame packed;
     auto t = Time::now();
     for (std::string id : {"eclipse", "reef", "skyline", "santree", "koi", "planet",
-                           "clockwork", "butterfly", "lighthouse"}) {
+                           "clockwork", "butterfly", "lighthouse", "solar"}) {
         app.choose(id);
         std::set<std::uint32_t> frames;
         for (int ms : {0, 900, 2700, 8000, 14500, 27980, 28000, 67310, 3600000}) {
@@ -140,7 +140,7 @@ void interactions() {
         app.settings.paused=false;
         auto finished=renderer.render(onset+1000ms+milliseconds(m.duration_ms),160);
         check(app.effectRemaining==0 && app.settings.id==id,id+" effect end");
-        if (id!="clock" && id!="daycycle" && id!="pulsar")
+        if (id!="clock" && id!="daycycle" && id!="pulsar" && id!="solar")
             check(after.data==finished.data,id+" did not return to the original timeline");
         ++app.trigger;
         renderer.render(onset+10s,160);
@@ -164,6 +164,74 @@ void interactions() {
     renderer.render(t+14s);
     renderer.render(t+14020ms);
     check(app.settings.id=="rainbow" && !app.effectRemaining,"slideshow did not resume");
+}
+
+void automatic_effects(){
+    App app;
+    Renderer render(app);
+    auto t=Time::now();
+    auto step=[&](int ms){render.render(t+milliseconds(ms));};
+    app.choose("tunnel");step(0);step(60000);
+    check(!app.autoRemaining&&!app.effectRemaining,"auto effects default off");
+    app.settings.autoEffect=10;
+    app.settings.speed=2;
+    step(60100);step(70099);
+    check(app.autoRemaining==1&&!app.effectRemaining,"timer uses real seconds");
+    step(70100);
+    check(app.autoRemaining==10000&&app.effectRemaining==4000,"auto boost begins");
+    ++app.trigger;step(70600);
+    check(app.autoRemaining==10000&&app.effectRemaining==4000,"manual press resets interval");
+    step(73000);app.settings.paused=true;step(73020);step(99900);
+    check(app.autoRemaining==7600,"pause preserves interval");
+    app.settings.paused=false;step(100000);step(101000);
+    app.settings.brightness=0;step(101100);step(122000);
+    check(app.autoRemaining==6600,"black screen suspends interval");
+    app.settings.brightness=255;step(122100);
+    app.settings.power=false;step(122120);step(180000);
+    app.settings.power=true;step(180010);
+    check(app.autoRemaining==6600,"power switch suspends interval");
+    auto clip=std::make_shared<Clip>();
+    clip->start=t+181s;clip->duration=5;clip->frames.resize(1);
+    app.clip=clip;step(181000);step(185000);step(186000);
+    check(!app.clip&&app.autoRemaining==6600&&!app.effectRemaining,"Studio suspends timer");
+    step(192600);check(app.effectRemaining==4000,"auto effects resume after Studio");
+    app.settings.effectOverrides={{"clock",0},{"pulsar",5}};
+    app.choose("clock");step(192620);step(202620);
+    check(!app.autoRemaining&&!app.effectRemaining,"explicit scene opt-out");
+    app.settings.speed=.25;app.choose("pulsar");step(203000);step(208000);
+    check(app.effectRemaining==7700,"short scene override");
+    step(213000);check(app.effectRemaining==6450&&app.autoRemaining==5000,"busy slot skipped");
+    app.settings.effectOverrides.clear();step(213100);
+    check(app.autoRemaining==10000,"restore global interval");
+    step(313100);check(app.effectRemaining==7700,"no backlog after a delayed frame");
+    app.settings.autoEffect=0;step(313120);
+    check(!app.autoRemaining&&app.effectRemaining>0,"disabling timer lets an action finish");
+}
+
+void solar_trip(){
+    tour::Route route;
+    check(route.sample(0)==0 && route.sample(tour::cycle)==0,"tour loop");
+    int now=0;
+    std::set<std::uint32_t> stops;
+    for(int p=0;p<=8;p++){
+        auto current=route.sample(now);
+        route.advance(now);
+        check(route.sample(now)==current,"no jump cut on navigation");
+        now+=tour::Route::jump;
+        const auto arrival=route.sample(now);
+        check(arrival==tour::landing(p%8),"next planet in orbital order");
+        Input in;in.id="solar";in.ms=arrival+2700;
+        Frame frame;solar(frame,in);
+        check(lit(frame)>340,"solar close-up");
+        if(p<8)check(stops.insert(checksum(frame)).second,"eight distinct planets");
+    }
+    route={};route.advance(500);route.advance(700);
+    check(route.sample(700+tour::Route::jump)==tour::landing(1),"advance a second time in transit");
+    App app;Renderer render(app);app.choose("solar");auto t=Time::now();
+    auto opening=render.render(t);
+    ++app.trigger;render.render(t+100ms);render.render(t+4100ms);
+    check(render.route.sample(render.elapsed)==tour::landing(0)+1800,"retain landing after effect");
+    app.choose("solar");check(opening.data==render.render(t+4200ms).data,"restart at overview");
 }
 
 void flights() {
@@ -462,6 +530,10 @@ void standalone_clocks(){
         drawClock(face,time,"clock",style,false,123);
         drawClock(sub,time,"clock",style,false,875);
         check(lit(face)>150 && faces.insert(checksum(face)).second,"distinct clock faces");
+        Input in;in.id="clock";in.local=time;in.boost_ms=1800;
+        Frame show;reaction(show,in);
+        drawClock(show,time,"clock",style,true,123,in.boost_ms);
+        check(show.data!=face.data,"light sweep changes every face");
         if(style.face!="classic")check(face.data!=sub.data,"continuous seconds indicator");
         std::tm day{};day.tm_wday=5;day.tm_mday=1;
         drawClock(midnight,day,"clock",style);
@@ -840,6 +912,8 @@ int self_test() {
     try {
         collection();
         interactions();
+        automatic_effects();
+        solar_trip();
         flights();
         controls();
         clock_styles();
