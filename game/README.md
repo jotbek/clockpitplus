@@ -17,9 +17,23 @@ Use your own licensed `doom2.wad` or the free [Freedoom: Phase 2](https://freedo
 
 **Smooth** shows the newest 160×100 picture as soon as it arrives. **Detail** sends 320×200 every third tick for small text. **LED only** keeps controls, counters and sound active while using less bandwidth. The header shows the Pi's game rate and the control request round trip.
 
+Tap **LED 4:3** next to the counters to change how the matrix frames the picture. The phone always shows the whole frame. Pause to compare the same view. The controller remembers your choice.
+
+| LED framing | What you see |
+| --- | --- |
+| **4:3** · default | The full field of view with corrected proportions. The play area uses 64×40 LEDs, or 64×48 when the engine's status bar is off. |
+| **Zoom** | Larger objects in the center. A 244-pixel crop keeps 76% of the width with the standard status bar. Menus stay uncropped. |
+| **Full** | The whole scene fills 64×53 above the counters. Objects appear taller. |
+
 **LED contrast** runs from 0 to 100 and starts at 38. Lower it to lift shadows and separate bright surfaces. Raise it for deeper blacks. Pause with **Ⅱ** to compare the same view. The setting stays on this device. It leaves the phone picture, panel brightness and other scenes unchanged.
 
 Both displays show **heart** (health), **shield** (armor) and **round** (ammo). A dash means the selected weapon requires no ammo. The LED strip uses fixed, high-contrast digits. If upgrading an older player, rebuild the core and helper below for the counters.
+
+## Display references
+
+[PrBoom](https://github.com/libretro/libretro-prboom/blob/d8d620e2fbf52b7d728ac06274dc1adb41ddbd84/libretro/libretro.c#L1508) presents the 320×200 buffer at 4:3. [Tanner Stokes](https://www.tannr.com/2023/08/14/64x64-led-matrix-doom/) used 64×40 for an entire frame on a Pi with a Matrix Bonnet. The [128×64 OLED port](https://github.com/monishramj/esp32-doom) combines spatial averaging, edge detection and dithering.
+
+Clockpit+ samples the area covered by each LED directly from the native frame. It separates the 32-row status strip when present, sharpens local edges and uses the matrix driver's fixed spatial dither. The counters bypass this processing. The test in [test-led.cpp](test-led.cpp) checks shape, thin-line coverage, menu edges, contrast and channel limits without a game file.
 
 ## Optional setup
 

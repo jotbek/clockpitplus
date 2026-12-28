@@ -131,6 +131,14 @@ async function test(){
     assert(!(await led()).equals(atRest),'contrast can be evaluated on a stopped scene');
     await setContrast(38);
     assert((await led()).equals(atRest),'reversible without advancing the game');
+    const view=p.locator('#gameFraming');
+    assert.equal(await view.textContent(),'LED 4:3');
+    for(const mode of ['LED Zoom','LED Full','LED 4:3']){
+      await view.tap();
+      await p.waitForTimeout(140);
+      assert.equal(await view.textContent(),mode);
+      assert.equal((await led()).equals(atRest),mode==='LED 4:3','reframe a frozen game');
+    }
     await p.waitForTimeout(250);
     assert.equal(await p.evaluate(()=>report.images),frozen);
     await p.locator('#gamePause').tap();

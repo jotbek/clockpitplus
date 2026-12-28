@@ -53,7 +53,8 @@ RETRO_API unsigned retro_clockpit_sfx(void)
    return nomusicparm ? 1u : 0u;
 }
 
-/* Numeric values only. Keep the engine's types inside the core. */
+/* Return the height above the classic status strip, or zero in menus.
+   Keep the engine's types and data inside the core. */
 RETRO_API unsigned retro_clockpit_status(int *values)
 {
    const player_t *p;
@@ -69,7 +70,7 @@ RETRO_API unsigned retro_clockpit_status(int *values)
    values[0] = p->health;
    values[1] = p->armorpoints;
    values[2] = ammo < NUMAMMO ? p->ammo[ammo] : -1;
-   return 1;
+   return viewheight > 0 ? (unsigned)viewheight : 1u;
 }
 ''')
         insert_after(tree / "libretro/link.T", "retro_api_version;",

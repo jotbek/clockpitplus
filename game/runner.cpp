@@ -121,36 +121,19 @@ void video(const void *src,unsigned w,unsigned h,std::size_t pitch){
     colorIndex.fill(-1);
     packet.palette.fill(0);
     int n=0;
-    // Keep the original indexed picture for the phone. Average the pixels
-    // under each LED separately to retain thin lines and small highlights.
-    for(int y=0;y<64;y++){
-        const int from=y*height/64,to=(y+1)*height/64;
-        int red[64]={},green[64]={},blue[64]={};
-        for(int sy=from;sy<to;sy++){
-            const auto *line=reinterpret_cast<const std::uint16_t*>(
-                    static_cast<const std::uint8_t*>(src)+sy*pitch);
-            for(int sx=0;sx<width;sx++){
-                const auto c=line[sx];
-                auto& index=colorIndex[c];
-                if(index<0){
-                    if(n<256){index=std::int16_t(n);packet.palette[n++]=c;}
-                    else index=0;
-                }
-                packet.pixels[sy*width+sx]=std::uint8_t(index);
-                const int x=sx/5;
-                red[x]+=c>>11;green[x]+=(c>>5)&63;blue[x]+=c&31;
+    // Share one native indexed image. Both displays can rescale from the
+    // original when the user changes framing during a pause.
+    for(int y=0;y<height;y++){
+        const auto *line=reinterpret_cast<const std::uint16_t*>(
+                static_cast<const std::uint8_t*>(src)+y*pitch);
+        for(int x=0;x<width;x++){
+            const auto c=line[x];
+            auto& index=colorIndex[c];
+            if(index<0){
+                if(n<256){index=std::int16_t(n);packet.palette[n++]=c;}
+                else index=0;
             }
-        }
-        const int steps=5*(to-from);
-        for(int x=0;x<64;x++){
-            const int i=3*(64*x+y);
-            const auto light=[steps](int v,int top){
-                const int max=steps*top;
-                return std::uint8_t((v*255+max/2)/max);
-            };
-            packet.led[i]=light(red[x],31);
-            packet.led[i+1]=light(green[x],63);
-            packet.led[i+2]=light(blue[x],31);
+            packet.pixels[y*width+x]=std::uint8_t(index);
         }
     }
 }
@@ -224,7 +207,10 @@ void run(const fs::path& wad){
             int values[3]{};
             packet.status={};
             packet.status.input=pad.input;
-            if(status && status(values)){
+            const auto rows=status?status(values):0;
+            // Earlier cores return 1 when the default 32-row strip is present.
+            packet.viewHeight=(rows==1 || rows==168)?168:height;
+            if(rows){
                 packet.status.health=std::int16_t(std::clamp(values[0],0,999));
                 packet.status.armor=std::int16_t(std::clamp(values[1],0,999));
                 packet.status.ammo=std::int16_t(std::clamp(values[2],-1,999));

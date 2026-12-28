@@ -14,6 +14,8 @@
   let owner=null,stickId=null,latched=false,speaker=null,wakeLock=null;
   let quality=get('gamePicture',1),audible=get('gameAudio',true);
   let contrast=get('gameContrast',38);
+  let framing=get('gameFraming',1);
+  if(![0,1,2].includes(framing))framing=1;
   if(!Number.isInteger(contrast)||contrast<0||contrast>100)contrast=38;
   if(![0,1,2].includes(quality))quality=1;
   let image=null,anim=0,latest=null;
@@ -91,6 +93,9 @@
         tr('Obraz na matrycy 64 × 64','Playing on the 64 × 64 display'):'');
     put('gameQuality',[tr('Tylko LED','LED only'),tr('Płynny','Smooth'),tr('Szczegóły','Detail')][quality]);
     label($('gameQuality'),tr('Zmień jakość podglądu','Change preview quality'));
+    const format=['LED '+tr('Pełny','Full'),'LED 4:3','LED Zoom'][framing];
+    put('gameFraming',format);
+    label($('gameFraming'),format+' · '+tr('Zmień kadr matrycy','Change LED framing'));
     icon($('gamePause'),s.paused?'play':'pause');
     label($('gamePause'),s.paused?tr('Wznów','Resume'):tr('Pauza','Pause'));
     $('gamePause').disabled=!ready;
@@ -125,7 +130,7 @@
       headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,keepalive});
   }
   function payload(s,op){
-    const body={op,id:s.id,seq:++s.seq,held:s.held,pressed:s.pressed,paused:s.paused,contrast};
+    const body={op,id:s.id,seq:++s.seq,held:s.held,pressed:s.pressed,paused:s.paused,contrast,framing};
     s.pressed=0;
     return body;
   }
@@ -356,6 +361,10 @@
   };
   $('gameTone').onchange=()=>save('gameContrast',contrast);
   $('gameTone').onpointerup=e=>e.target.blur();
+  $('gameFraming').onclick=()=>{
+    if(!owner)return;
+    framing=(framing+1)%3;save('gameFraming',framing);describe(owner);expedite(owner);
+  };
   $('gameQuality').onclick=()=>{
     if(!owner)return;
     quality=(quality+1)%3;save('gamePicture',quality);clearImages();

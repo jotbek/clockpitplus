@@ -1,18 +1,17 @@
 #pragma once
 #include "brightness.hpp"
-#include "game_wire.hpp"
+#include "game_view.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 
 namespace cp::game {
-using Picture=std::array<std::uint8_t,64*64*3>;
-constexpr int defaultContrast=38, sceneRows=53;
+constexpr int defaultContrast=38;
 
 // Draw the counters in physical pixels after tone mapping. Original 4x7
 // digits sit on a black strip for legible numbers even in a bright room.
-inline void counters(Picture& rgb,const Status& status){
+inline void counters(Picture& rgb,const Status& status,int top=sceneRows){
     if(!status.visible())return;
     static constexpr unsigned digits[10][7]={
         {6,9,9,9,9,9,6}, {2,6,2,2,2,2,7}, {6,9,1,2,4,8,15},
@@ -27,22 +26,23 @@ inline void counters(Picture& rgb,const Status& status){
         const int i=3*(64*x+y);
         rgb[i]=std::uint8_t(c>>16);rgb[i+1]=std::uint8_t(c>>8);rgb[i+2]=std::uint8_t(c);
     };
-    for(int x=0;x<64;x++)for(int y=sceneRows;y<64;y++)pixel(x,y,0);
+    top=std::clamp(top,0,sceneRows);
+    for(int x=0;x<64;x++)for(int y=top;y<64;y++)pixel(x,y,0);
     const int value[]={status.health,status.armor,status.ammo};
     for(int k=0;k<3;k++){
         int n=std::min(999,value[k]);
         const int len=n>=100?3:n>=10?2:1;
         const int left=22*k+(3-len)*5/2;
         for(int y=0;y<7;y++)for(int x=0;x<5;x++)
-            if(icons[k][y]&(16>>x))pixel(left+x,55+y,color[k]);
+            if(icons[k][y]&(16>>x))pixel(left+x,top+2+y,color[k]);
         const auto ink=(!k && n<=25) || (k==2 && !n)?0xff7000:0xf8f8f8;
         if(n<0){ // A weapon without an ammo counter.
-            for(int x=0;x<4;x++)pixel(left+6+x,58,ink);
+            for(int x=0;x<4;x++)pixel(left+6+x,top+5,ink);
             continue;
         }
         for(int pos=len-1;pos>=0;--pos,n/=10)
             for(int y=0;y<7;y++)for(int x=0;x<4;x++)
-                if(digits[n%10][y]&(8>>x))pixel(left+6+pos*5+x,55+y,ink);
+                if(digits[n%10][y]&(8>>x))pixel(left+6+pos*5+x,top+2+y,ink);
     }
 }
 
@@ -65,13 +65,13 @@ public:
         }
     }
     void reset(){initialized=false;}
-    void apply(Picture& rgb,int slider=defaultContrast,bool fresh=true){
+    void apply(Picture& rgb,int slider=defaultContrast,bool fresh=true,int top=0,int bottom=64){
         const float gain=0.46f+.0135f*std::clamp(slider,0,100);
         std::array<unsigned,257> histogram{};
         std::array<std::uint8_t,4096> peak{};
         for(int i=0;i<4096;i++){
             peak[i]=std::max({rgb[3*i],rgb[3*i+1],rgb[3*i+2]});
-            if(i%64<sceneRows && peak[i])++histogram[peak[i]+1];
+            if(peak[i])++histogram[peak[i]+1];
         }
         for(int i=1;i<=256;i++)histogram[i]+=histogram[i-1];
         std::array<int,256> level{};
@@ -96,7 +96,7 @@ public:
             if(p==0)continue;
             const int l=level[p];
             const int around=level[peak[x?i-64:i]]+level[peak[x<63?i+64:i]]
-                +level[peak[y?i-1:i]]+level[peak[y<63 && y!=sceneRows-1?i+1:i]];
+                +level[peak[y>top?i-1:i]]+level[peak[y+1<bottom?i+1:i]];
             // Sharpen boundaries, with a soft limit at both ends.
             const int edge=std::clamp((4*l-around)/5,-std::min(28,l/3),std::min(28,(255-l)/3));
             const auto& row=response[l+edge];

@@ -29,8 +29,13 @@ with tempfile.TemporaryDirectory() as saves:
             held = 0 if i < 12 else 1 << (9 if i < 42 else 7 if i < 77 else 4)
             left.send(struct.pack("=HHHH", held, 0, 0, i))
             msg = left.recv(100000)
-            assert len(msg) == 80912, ("packet", len(msg))
-            health, armor, ammo, acknowledged = struct.unpack_from("=hhhH", msg, 80904)
+            palette = 12
+            pixels = palette + 256*2
+            samples_start = pixels + 320*200
+            status = samples_start + 1024*4
+            assert len(msg) == status+8, ("packet", len(msg))
+            health, armor, ammo, acknowledged = struct.unpack_from("=hhhH", msg, status)
+            assert struct.unpack_from("=I", msg, 8)[0] in (168, 200)
             if 6 <= i < 42:
                 assert 0 <= health <= 200 and 0 <= armor <= 200 and ammo >= 0
                 assert acknowledged <= i and i - acknowledged < 3
@@ -40,16 +45,16 @@ with tempfile.TemporaryDirectory() as saves:
             if i == 0:
                 first = time.monotonic()
             if i >= 12:
-                motion.add(zlib.crc32(msg[8:12296]))
-                colors = len(set(msg[12808:76808]))
-            pcm = array.array("h", msg[76808:76808+count*4])
+                motion.add(zlib.crc32(msg[palette:samples_start]))
+                colors = len(set(msg[pixels:samples_start]))
+            pcm = array.array("h", msg[samples_start:samples_start+count*4])
             high = max(map(abs, pcm), default=0)
             if high:
                 loud += 1
             peak = max(peak, high)
             samples += count
         elapsed = time.monotonic() - first
-        print(f"Start {first-started:.3f}s | {124/elapsed:.2f} fps | {len(motion)} LED frames "
+        print(f"Start {first-started:.3f}s | {124/elapsed:.2f} fps | {len(motion)} indexed frames "
               f"| {colors} indexed colors | {samples} stereo frames | {loud} audible packets | peak {peak}")
         assert len(motion) >= 30 and colors > 20 and peak > 256 and loud >= 4
         assert len(supply) > 1, "The counters must follow the actual shots"

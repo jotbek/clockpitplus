@@ -492,12 +492,13 @@ void serve(App& a,int port,const std::string& state_file) {
                 return;
             }
             check(op=="sync" || op=="input");
-            keys(body,{"op","id","seq","held","pressed","paused","after","quality","sound","tone","contrast"});
+            keys(body,{"op","id","seq","held","pressed","paused","after","quality","sound","tone","contrast","framing"});
             const auto sequence=integer(body.at("seq"),1,2147483647);
             const auto held=integer(body.at("held"),0,65535);
             const auto pressed=integer(body.at("pressed"),0,65535);
             const auto paused=body.at("paused").get<bool>();
             const auto tone=body.contains("tone")?integer(body.at("tone"),0,2):0;
+            const auto view=body.contains("framing")?game::Framing(integer(body.at("framing"),0,2)):game::Framing::Square;
             check(!body.contains("tone") || !body.contains("contrast"));
             const auto contrast=body.contains("contrast")?integer(body.at("contrast"),0,100):
                 (tone==2?-1:tone==1?0:game::defaultContrast);
@@ -506,7 +507,7 @@ void serve(App& a,int port,const std::string& state_file) {
             const bool sound=op=="sync" && body.at("sound").get<bool>();
             std::unique_lock<std::mutex> lock(a.guard);
             if(!a.player.owns(id)){r.status=409;return;}
-            a.player.control(sequence,held,pressed,paused,contrast);
+            a.player.control(sequence,held,pressed,paused,contrast,view);
             if(op=="input"){r.status=204;return;}
             const auto batch=a.player.since(after);
             const int fps=int(a.player.rate()+.5);

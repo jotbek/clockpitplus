@@ -467,10 +467,13 @@
   <div class="gameLayout">
     <div class="gameTop">
       <div class="gameHeading"><strong id="gameTitle"></strong><small id="gameStatus" role="status"></small></div>
+      <div class="gameReadout">
       <div id="gameHUD" aria-hidden="true">
         <span data-label="Zdrowie|Health"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14 2 8C-2 3 4-1 8 4c4-5 10-1 6 4Z"/></svg><b id="gameHealth"></b></span>
         <span data-label="Pancerz|Armor"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 2 3v4q0 5 6 8 6-3 6-8V3Zm0 2v10Q4 10 4 7V4.5Z" fill-rule="evenodd"/></svg><b id="gameArmor"></b></span>
         <span data-label="Amunicja|Ammo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5 4.5 1 7 5v7H2ZM9 5l2.5-4L14 5v7H9ZM2 13h5v2H2ZM9 13h5v2H9Z"/></svg><b id="gameAmmo"></b></span>
+      </div>
+      <button id="gameFraming"></button>
       </div>
       <button id="gameSound" aria-pressed="false"></button>
       <button id="gamePause" data-icon="pause" data-label="Pauza|Pause"></button>

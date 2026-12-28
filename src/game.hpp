@@ -39,7 +39,7 @@ public:
     std::condition_variable changed;
     std::uint64_t stream=0;
     std::string start();
-    void control(unsigned sequence,std::uint16_t held,std::uint16_t pressed,bool pause,int contrast);
+    void control(unsigned sequence,std::uint16_t held,std::uint16_t pressed,bool pause,int contrast,Framing framing);
     Batch since(std::uint32_t after)const;
     void tick(Clock::time_point now);
     void stop();
@@ -53,6 +53,7 @@ private:
     Pad pad{};
     Contrast filter;
     int setting=defaultContrast,previous=-2;
+    Framing framing=Framing::Square,previousView=Framing::Square;
     unsigned displayed=0;
     Picture output{};
     std::array<std::shared_ptr<const Packet>,capacity> history{};

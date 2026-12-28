@@ -20,7 +20,7 @@ struct Status {
 };
 struct Packet {
     std::uint32_t seq=0, samples=0;
-    std::array<std::uint8_t,64*64*3> led{}; // Column-major RGB, as in Frame.
+    std::uint32_t viewHeight=height;
     std::array<std::uint16_t,256> palette{};
     std::array<std::uint8_t,width*height> pixels{};
     std::array<std::int16_t,2*maxSamples> pcm{};

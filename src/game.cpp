@@ -85,6 +85,7 @@ std::string Player::start(){
     if(!ok){close(pair[0]);pid=-1;return {};}
     fd=pair[0];serial=count=inputId=rateCount=0;measured=0;pad={};
     displayed=0;setting=defaultContrast;previous=-2;filter.reset();
+    framing=Framing::Square;
     lastFrame=lastRate=lastInput=Clock::now();
     return session;
 }
@@ -97,7 +98,7 @@ void Player::stop(){
     }
     reap();
 }
-void Player::control(unsigned sequence,std::uint16_t held,std::uint16_t pressed,bool pause,int contrast){
+void Player::control(unsigned sequence,std::uint16_t held,std::uint16_t pressed,bool pause,int contrast,Framing view){
     if(!active() || sequence<=inputId)return;
     inputId=sequence;
     const auto now=Clock::now();
@@ -108,6 +109,7 @@ void Player::control(unsigned sequence,std::uint16_t held,std::uint16_t pressed,
     pad.paused=pause;
     pad.input=std::uint16_t(sequence);
     setting=contrast;
+    framing=view;
     if(send(fd,&pad,sizeof pad,MSG_NOSIGNAL|MSG_DONTWAIT)==sizeof pad)pad.pressed=0;
 }
 void Player::tick(Clock::time_point now){
@@ -140,11 +142,11 @@ const Picture& Player::display(){
     // Retain the source throughout a pause. A slider move can recolor it
     // immediately without advancing the engine, audio or adaptation.
     const auto* frame=latest();
-    if(!frame || (displayed==serial && previous==setting))return output;
-    output=frame->led;
-    if(setting>=0)filter.apply(output,setting,displayed!=serial);
-    counters(output,frame->status);
-    previous=setting;displayed=serial;
+    if(!frame || (displayed==serial && previous==setting && previousView==framing))return output;
+    const Region area=resample(*frame,framing,output);
+    if(setting>=0)filter.apply(output,setting,displayed!=serial,area.top,area.end());
+    counters(output,frame->status,area.end());
+    previous=setting;displayed=serial;previousView=framing;
     return output;
 }
 Batch Player::since(std::uint32_t after)const{

@@ -57,7 +57,9 @@
 #gameTone::-moz-range-track {height:6px;border-radius:6px;background:var(--bar)}
 #gameTone::-webkit-slider-thumb {appearance:none;width:20px;height:20px;margin-top:-7px;background:white;border-radius:50%;box-shadow:0 1px 5px #0007}
 #gameTone::-moz-range-thumb {width:20px;height:20px;background:white;border:0;border-radius:50%}
-#gameHUD {display:flex;align-items:center;justify-content:center;gap:clamp(12px,3vw,26px);padding:0 10px}
+.gameReadout {display:flex;align-items:center;justify-content:center;gap:12px}
+#gamePad #gameFraming {min-width:88px;padding:0 8px;color:#ffbe97;white-space:nowrap}
+#gameHUD {display:flex;align-items:center;justify-content:center;gap:clamp(12px,2.4vw,25px);padding:0 6px}
 #gameHUD[aria-hidden=true] {visibility:hidden}
 #gameHUD span {display:flex;align-items:center;gap:5px;font:700 clamp(16px,2.4vw,22px)/1.2 var(--mono)}
 #gameHUD b {min-width:3ch;color:#fff}
@@ -65,9 +67,13 @@
 #gameHUD span:nth-child(2) svg {fill:#4ed9ff}
 #gameHUD span:last-child svg {fill:#ffcc61}
 #gameHUD .low b {color:#ff855a}
-@media (max-width:570px) {
+@media (max-width:610px) {
   .gameTop {flex-wrap:wrap}
-  #gameHUD {width:100%;order:1;gap:7vw;padding:0}
+  .gameReadout {width:100%;order:1;justify-content:space-between}
+  #gameHUD {gap:clamp(8px,5vw,25px);padding:0}
+  #gamePad #gameFraming {min-height:32px;font-size:12px}
+}
+@media (max-width:570px) {
   .gameAdjust {flex:1;width:auto;font-size:11px;max-width:220px}
   #gamePad #gameQuality {flex:0 0 auto;min-width:0}
 }
@@ -152,6 +158,8 @@
   .gameAdjust {grid-template-rows:14px 22px}
   #gameHUD {gap:10px;padding-inline:0}
   #gameHUD span {font-size:15px}
+  .gameReadout {gap:5px}
+  #gamePad #gameFraming {font-size:12px;min-width:76px;padding:0 5px}
   #gamePad {--pad:max(96px,min(22vw,calc(100dvh - 145px)))}
   .gameLayout {row-gap:6px;padding-block:5px 7px}
   .gameRight,.gameLeft {gap:7px}

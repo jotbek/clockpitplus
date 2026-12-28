@@ -475,6 +475,7 @@ class SimulatorAPI(unittest.TestCase):
                             paused=False, quality=1, sound=True, after=0)
                 for bad in (dict(quality=3), dict(after=-1), dict(seq=False), dict(pressed=65536),
                             dict(contrast=-1), dict(contrast=101), dict(contrast=True), dict(contrast=3, tone=1),
+                            dict(framing=-1), dict(framing=3), dict(framing=1.5),
                             dict(held=-1), dict(sound="1"), dict(paused=1), dict(tone=3), dict(other=0)):
                     self.request(game, {**data, **bad}, 400)
                 self.request(game, {**data, "id": "no"}, 409)
