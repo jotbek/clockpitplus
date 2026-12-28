@@ -223,6 +223,57 @@ void studio() {
     check(renderer.render(t+3s).data==before.data && !app.clip, "message timeout");
 }
 
+void clock_styles() {
+    std::tm time{};
+    time.tm_hour=18;time.tm_min=43;time.tm_sec=25;
+    Frame original;
+    original.clear({40,80,120});
+    ClockStyle style;
+    for(auto layout:{"inline","stacked"})for(int size=0;size<=4;++size)
+        for(int x:{0,50,100})for(int y:{0,50,100}){
+            std::set<std::uint32_t> faces;
+            for(auto font:{"pixel","mono","segment"}){
+                style.layout=layout;style.size=size;style.font=font;style.x=x;style.y=y;
+                Frame sample=original;
+                auto box=drawClock(sample,time,"aurora",style);
+                check(box.x>=0 && box.y>=0 && box.w+box.x<=64 && box.h+box.y<=64,
+                      "clock fits every alignment");
+                if(!x)check(box.x==0,"left clock alignment");
+                if(!y)check(box.y==0,"top clock alignment");
+                if(x==100)check(box.x+box.w==64,"right clock alignment");
+                if(y==100)check(box.y+box.h==64,"bottom clock alignment");
+                int hours=0,minutes=0;
+                for(int u=0;u<64;++u)for(int v=0;v<64;++v){
+                    auto c=sample.get(u,v);
+                    if(u<box.x || u>=box.x+box.w || v<box.y || v>=box.y+box.h)
+                        check(same(c,original.get(u,v)),"clock stays inside bounds");
+                    hours+=same(c,{105,220,255});
+                    minutes+=same(c,{255,172,46});
+                }
+                check(hours>0 && minutes>0,"clock must show both digit pairs");
+                faces.insert(checksum(sample));
+            }
+            check(faces.size()==3,"fonts have distinct glyphs");
+        }
+    for(auto scene:{"clock","tunnel","aurora"}){
+        style=ClockStyle{};
+        style.opacity=0;
+        Frame layer=original;
+        drawClock(layer,time,scene,style);
+        check(std::string(scene)=="clock"?lit(layer)==0:layer.data==original.data,"invisible clock");
+    }
+    style=ClockStyle{};style.layout="inline";style.opacity=50;style.backdrop=50;
+    Frame blended=original;
+    drawClock(blended,time,"aurora",style);
+    check(same(blended.get(6,22),{30,60,90}),"independent backdrop opacity");
+    check(same(blended.get(31,28),mix(original.get(31,28),{49,255,158},.5f)),
+          "clock digits blend directly with source");
+    style.backdrop=0;
+    Frame transparent=original;
+    drawClock(transparent,time,"aurora",style);
+    check(same(transparent.get(6,22),original.get(6,22)),"transparent backdrop");
+}
+
 void telemetry() {
     App app;
     Renderer renderer(app);
@@ -475,6 +526,7 @@ int self_test() {
         collection();
         flights();
         controls();
+        clock_styles();
         studio();
         new_scenes();
         telemetry();

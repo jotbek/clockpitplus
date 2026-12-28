@@ -122,7 +122,8 @@ function save(key,value) {
   try{localStorage.setItem('cp+.'+key,JSON.stringify(value));return true}
   catch{toast(tr('Brak miejsca w przeglądarce','Browser storage unavailable'));return false}
 }
-let language=get('language','pl')==='en'?'en':'pl';
+// Start in English on existing installations as well as new browsers.
+let language=get('locale','en')==='pl'?'pl':'en';
 const tr=(pl,en)=>language==='en'?en:pl;
 function num(value,precision=1) {
   return Number.isFinite(value)?Number(value.toFixed(precision)).toLocaleString(language,{maximumFractionDigits:precision}):'—';
@@ -186,8 +187,8 @@ function translate() {
   $('lang').value=language;
   put('language',tr('EN','PL'));
   label($('language'),tr('English','Polski'));
-  for(const node of all('[data-en]')) {
-    node.dataset.pl??=node.textContent;
+  for(const node of all('[data-pl]')) {
+    node.dataset.en??=node.textContent;
     node.textContent=node.dataset[language];
   }
   for(const node of all('[data-label]'))label(node,tr(...node.dataset.label.split('|')));
@@ -198,7 +199,7 @@ function translate() {
 }
 function chooseLanguage(next) {
   language=next;
-  save('language',language);
+  save('locale',language);
   translate();
 }
 $('lang').onchange=e=>chooseLanguage(e.target.value);
@@ -256,6 +257,12 @@ async function request(path,data,binary=false) {
     if(binary) {
       const bytes=new Uint8Array(await response.arrayBuffer());
       if(bytes.length!==12288)throw new Error(tr('Brak obrazu','Frame unavailable'));
+      if(path==='clock-preview') {
+        const bounds=(response.headers.get('X-Clock-Bounds')||'').split(',').map(Number);
+        if(bounds.length!==4||!bounds.every(n=>Number.isInteger(n)&&n>=0&&n<=64))
+          throw new Error(tr('Brak podglądu zegara','Clock preview unavailable'));
+        return {bytes,bounds};
+      }
       return bytes;
     }
     return await response.json();
@@ -599,9 +606,19 @@ function thumbnail(id) {
 function validScene(s) {
   return s&&typeof s.name==='string'&&s.name.trim()&&s.name.length<=32&&byId(s.id)&&
     Number.isInteger(s.brightness)&&s.brightness>=0&&s.brightness<=255&&typeof s.overlay==='boolean'&&
-    Number.isFinite(s.speed)&&s.speed>=.25&&s.speed<=3;
+    Number.isFinite(s.speed)&&s.speed>=.25&&s.speed<=3&&
+    (s.clock===undefined||validClock(s.clock));
 }
-function sceneData({id,brightness,speed,overlay}){return {id,brightness,speed,overlay}}
+function validClock(c) {
+  const keys=['layout','font','size','opacity','backdrop','x','y'];
+  return c && typeof c==='object' && Object.keys(c).length===keys.length &&
+    ['auto','inline','stacked'].includes(c.layout) && ['pixel','mono','segment'].includes(c.font) &&
+    Number.isInteger(c.size) && c.size>=0 && c.size<=4 &&
+    keys.slice(3).every(k=>Number.isInteger(c[k])&&c[k]>=0&&c[k]<=100);
+}
+function sceneData({id,brightness,speed,overlay,clock}){
+  return {id,brightness,speed,overlay,...(clock?{clock:{...clock}}:{})};
+}
 function describe(s) {return [nameOf(byId(s.id)),pct(s.brightness),num(s.speed,2)+'×',s.overlay?tr('Zegar','Clock'):''].filter(Boolean).join(' · ')}
 function applyScene(s) {send({...sceneData(s),slideshow:0})}
 function highlight() {

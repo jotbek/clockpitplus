@@ -30,10 +30,27 @@ J parse(const std::string &body){
     auto j=J::parse(body,[](int depth,J::parse_event_t, J&){check(depth<6);return true;});
     check(j.is_object());return j;
 }
+J clockConfig(const ClockStyle& c){
+    return {{"layout",c.layout},{"font",c.font},{"size",c.size},{"opacity",c.opacity},
+            {"backdrop",c.backdrop},{"x",c.x},{"y",c.y}};
+}
+ClockStyle clockChange(ClockStyle c,const J& j){
+    keys(j,{"layout","font","size","opacity","backdrop","x","y"});
+    if(j.contains("layout"))c.layout=j.at("layout").get<std::string>();
+    if(j.contains("font"))c.font=j.at("font").get<std::string>();
+    check(c.layout=="auto" || c.layout=="inline" || c.layout=="stacked");
+    check(c.font=="pixel" || c.font=="mono" || c.font=="segment");
+    if(j.contains("size"))c.size=integer(j.at("size"),0,4);
+    if(j.contains("opacity"))c.opacity=integer(j.at("opacity"),0,100);
+    if(j.contains("backdrop"))c.backdrop=integer(j.at("backdrop"),0,100);
+    if(j.contains("x"))c.x=integer(j.at("x"),0,100);
+    if(j.contains("y"))c.y=integer(j.at("y"),0,100);
+    return c;
+}
 J configuration(const Settings&s){
     return {{"id",s.id},{"speed",s.speed},{"overlay",s.overlay},{"brightness",s.brightness},
             {"paused",s.paused},{"power",s.power},{"rotation",s.rotation},
-            {"slideshow",s.slideshow},{"playlist",s.playlist}};
+            {"slideshow",s.slideshow},{"playlist",s.playlist},{"clock",clockConfig(s.clock)}};
 }
 struct PlaybackChange {
     Settings settings;
@@ -49,7 +66,7 @@ struct PlaybackChange {
 };
 PlaybackChange prepare(Settings s,const J& j) {
     keys(j,{"id","brightness","speed","overlay","power","paused","rotation",
-            "slideshow","playlist","action"});
+            "slideshow","playlist","action","clock"});
     if(j.contains("id")){
         s.id=j.at("id").get<std::string>();check(known(s.id));
         s.power=true;s.paused=false;
@@ -60,6 +77,7 @@ PlaybackChange prepare(Settings s,const J& j) {
         check(j.at("speed").is_number() && s.speed>=.25 && s.speed<=3.);
     }
     if(j.contains("overlay"))s.overlay=j.at("overlay").get<bool>();
+    if(j.contains("clock"))s.clock=clockChange(s.clock,j.at("clock"));
     if(j.contains("paused"))s.paused=j.at("paused").get<bool>();
     if(j.contains("power"))s.power=j.at("power").get<bool>();
     if(j.contains("rotation")){
@@ -232,7 +250,7 @@ void serve(App& a,int port,const std::string& state_file) {
         if(q.method!="GET" && q.method!="POST"){r.status=405;return Result::Handled;}
         return Result::Unhandled;
     });
-    for(const std::string file:{"index.html","app.css","app.js","studio.js"}) {
+    for(const std::string file:{"index.html","app.css","app.js","studio.js","clock.js"}) {
         const std::string mime=file=="index.html"?"text/html":file=="app.css"?"text/css":"application/javascript";
         const auto body=read_file("web/"+file);
         server.Get(file=="index.html"?"/":"/"+file,[body,mime](const Req&,Res& r){
@@ -244,6 +262,24 @@ void serve(App& a,int port,const std::string& state_file) {
     server.Get("/api/frame",[&](const Req&,Res&r){
         Frame frame;{std::lock_guard<std::mutex> g(a.guard);frame=a.preview;}
         r.set_content(rgb_bytes(frame),"application/octet-stream");
+    });
+    // A draft is rendered on a copy of the clean animation. Editing the
+    // clock never advances the scene, alters the live output or writes to SD.
+    server.Post("/api/clock-preview",[&](const Req&q,Res&r){
+        try {
+            const auto draft=parse(q.body);
+            std::unique_lock<std::mutex> g(a.guard);
+            auto cfg=a.settings.clock;
+            auto background=a.clockBackground;
+            const auto time=a.clockTime;
+            auto scene=a.clockScene;
+            g.unlock();
+            if(scene.empty() || scene=="telemetry" || scene=="networkaddress")scene="clock";
+            auto b=drawClock(background,time,scene,clockChange(cfg,draft));
+            r.set_header("X-Clock-Bounds",std::to_string(b.x)+","+std::to_string(b.y)+","+
+                         std::to_string(b.w)+","+std::to_string(b.h));
+            r.set_content(rgb_bytes(background),"application/octet-stream");
+        }catch(const std::exception&){r.status=400;json(r,{{"error","Invalid clock style"}});}
     });
     server.Get("/api/thumb/([a-z0-9]+)",[&](const Req&q,Res&r){
         auto it=a.thumbs.find(q.matches[1].str());

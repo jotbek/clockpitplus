@@ -1,5 +1,6 @@
 #pragma once
 #include "graphics.hpp"
+#include "clock_face.hpp"
 #include "metrics.hpp"
 #include <atomic>
 #include <chrono>
@@ -46,6 +47,7 @@ struct Settings {
     int brightness=255, rotation=0,slideshow=0;
     double speed=1;
     bool power=true,paused=false,overlay=false;
+    ClockStyle clock;
     std::vector<std::string> playlist;
 };
 struct Stats {
@@ -70,6 +72,9 @@ struct App {
     Metrics metrics;
     Stats stats;
     Frame preview;
+    Frame clockBackground;
+    std::tm clockTime{};
+    std::string clockScene;
     std::shared_ptr<const Clip> clip;
     std::map<std::string,std::string> thumbs;
     std::string url;
@@ -84,6 +89,7 @@ struct App {
 struct Renderer {
     App& app;
     Frame raw;
+    std::tm localTime{};
     int outputBrightness=255;
     unsigned generation=0,trigger=0;
     double elapsed=0,activated=-1;

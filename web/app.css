@@ -126,8 +126,8 @@ main.shell {padding:var(--gap) 0 60px}
 .switch {padding:0}
 .switch::after {content:"";width:37px;height:22px;border-radius:14px;background:radial-gradient(circle at 11px,#fff 7px,transparent 8px),var(--edge)}
 .switch[aria-pressed=true]::after {background:radial-gradient(circle at 26px,#fff 7px,transparent 8px),var(--hot)}
-#overlay {width:100%;justify-content:start}
-#overlay::after {margin-left:auto}
+#overlay {flex:1;justify-content:start}
+#overlay::after {margin-left:auto;flex-shrink:0}
 body.expanded,body:has(dialog[open]) {overflow:hidden}
 body.expanded .player {position:fixed;inset:0;z-index:5;overflow:auto;border:0;border-radius:0;padding:16px max(16px,env(safe-area-inset-right)) env(safe-area-inset-bottom);background:var(--bg)}
 body.expanded #stage {width:min(100%,calc(100dvh - 242px));min-width:220px}
@@ -373,4 +373,68 @@ dialog::backdrop {background:#06090dc9;backdrop-filter:blur(4px)}
 @media (max-width:375px) {
   .headTools .iconBtn {width:34px}
   .headTools svg {width:17px;height:17px}
+}
+
+/* Clock layout editor. The preview uses logical pixels before panel rotation. */
+.clockActions {column-gap:5px}
+#editClock {flex:none;white-space:nowrap;padding:0 10px;gap:6px;min-height:40px;font-size:13px}
+#editClock svg {width:16px;height:16px}
+.clockDialog {width:min(450px,calc(100% - 20px));max-height:94dvh;padding:14px 18px 16px}
+.clockDialog #content {margin-top:8px}
+.clockEditor {display:flex;flex-direction:column;gap:9px}
+.clockSample {display:grid;grid-template-columns:minmax(0,1.35fr) minmax(128px,1fr);align-items:center;
+  justify-items:center;gap:12px;padding:2px 0 8px}
+.clockStage {position:relative;width:min(100%,202px);aspect-ratio:1;border-radius:12px;background:#020407;
+  box-shadow:0 0 0 1px var(--line);overflow:hidden}
+#clockPreview {width:100%;height:100%;touch-action:none;cursor:grab}
+#clockPreview:active {cursor:grabbing}
+#clockPreview:focus-visible {outline-offset:-3px}
+.clockBounds {pointer-events:none;position:absolute;border:1px dashed #fff9;border-radius:3px}
+.clockPosition {display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
+.clockPosition strong {font-weight:600;font-size:13px}
+.clockPosition p {color:var(--dim);font-size:12px;line-height:1.35;min-height:2.7em;max-width:148px}
+.positionGrid {display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;border:1px solid var(--line);border-radius:13px}
+.anchorPoint {min-height:36px;width:38px;padding:0;background:var(--raised);border-radius:8px}
+.anchorPoint span {width:6px;height:6px;border-radius:50%;background:var(--dim)}
+.anchorPoint[aria-pressed=true] {background:var(--tint);box-shadow:inset 0 0 0 1px var(--hot)}
+.anchorPoint[aria-pressed=true] span {background:var(--accent);width:10px;height:10px}
+.clockField {display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;gap:8px}
+.clockField>span,.clockRange label,.clockUse {font-size:14px;font-weight:525;color:var(--sub)}
+.clockOptions {display:flex;gap:3px;border-radius:11px;padding:3px;background:var(--bg)}
+.clockOption {flex:1;min-height:35px;padding:0 4px;font-size:13px;color:var(--sub);border-radius:8px}
+.clockOption[aria-pressed=true] {background:var(--raised);color:var(--accent);box-shadow:0 1px 5px var(--shadow)}
+.clockRange {grid-template-columns:76px minmax(0,1fr) 44px;min-height:34px;gap:8px}
+.clockUse {display:flex;align-items:center;gap:7px;cursor:pointer;min-height:34px}
+.clockUse input {margin:0}
+.clockIssue {font-size:13px;color:var(--error)}
+.clockFooter {display:grid;grid-template-columns:1fr 1.6fr;gap:10px;padding-top:10px;border-top:1px solid var(--line)}
+.clockFooter button {min-height:44px}
+@media(max-width:440px) {
+  .clockActions .switch {font-size:13px;gap:7px}
+  #editClock i {display:none}
+  .clockDialog {padding:10px 14px 14px}
+  .clockField {grid-template-columns:64px minmax(0,1fr)}
+  .clockOption {font-size:12px;padding:0 2px}
+  .clockRange {grid-template-columns:68px minmax(0,1fr) 40px}
+  .clockRange output {font-size:13px}
+}
+@media(max-width:380px) {
+  .clockActions .switch i {display:none}
+  #editClock {padding:0 6px}
+  .clockSample {gap:8px;grid-template-columns:minmax(0,1fr) 116px}
+  .anchorPoint {width:33px;min-height:32px}
+  .clockField>span,.clockRange label {font-size:12px}
+  .clockField {grid-template-columns:52px minmax(0,1fr)}
+}
+@media(max-height:700px) {
+  .clockEditor {gap:5px}
+  .clockStage {max-width:158px}
+  .clockPosition p {min-height:0}
+  .clockDialog #content {margin-top:0}
+}
+@media(max-height:590px) {
+  .clockDialog {max-height:calc(100dvh - 10px);padding-block:6px 10px}
+  .clockEditor {gap:3px}
+  .clockSample {padding-bottom:2px}
+  .clockFooter {padding-top:6px}
 }

@@ -40,6 +40,13 @@ SWITCH = """<nav id="clockpit-switch" aria-labelledby="clockpit-device">
 
 
 def patch(html):
+    # Keep both site entry points in English until a visitor chooses Polish.
+    # The classic page still honors an explicit language preference.
+    html = html.replace(
+        "getPref('language',navigator.language.toLowerCase().startsWith('pl')?'pl':'en')",
+        "getPref('language','en')",
+        1,
+    )
     if '<nav id="clockpit-switch"' in html:
         return html
     header = '<header class="top">'

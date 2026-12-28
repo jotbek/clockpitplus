@@ -95,7 +95,10 @@ class SimulatorAPI(unittest.TestCase):
     def change(self, **settings):
         result = self.request("/api/set", settings)
         for field, value in settings.items():
-            if field != "action":
+            if field == "clock":
+                for key, expected in value.items():
+                    self.assertEqual(result[field][key], expected, "clock." + key)
+            elif field != "action":
                 self.assertEqual(result[field], value, field)
         return result
 
@@ -124,7 +127,11 @@ class SimulatorAPI(unittest.TestCase):
         self.assertIs(info["stats"]["panel_fault"], False)
         self.assertEqual(info["stats"]["scan_errors"], 0)
         self.assertIsNone(info["stats"]["input_v"])
-        for path in ("/", "/app.js", "/app.css", "/studio.js"):
+        html = self.request("/")
+        self.assertIn(b'<html lang="en">', html)
+        self.assertIn(b'id="editClock"', html)
+        self.assertIn(b'src="clock.js"', html)
+        for path in ("/app.js", "/app.css", "/studio.js", "/clock.js"):
             self.assertTrue(self.request(path), path)
         modules = info["modules"]
         ids = {module["id"] for module in modules}
@@ -191,7 +198,7 @@ class SimulatorAPI(unittest.TestCase):
     def validation(self):
         expected = dict(id="maze", brightness=37, speed=1.75, rotation=270,
                         power=False, paused=True, overlay=True, slideshow=20,
-                        playlist=["maze", "aurora"])
+                        playlist=["maze", "aurora"], clock=self.state()["clock"])
         self.change(**expected)
         self.request("/api/state", status=403, Host="clockpit.invalid")
         for headers in ({"Origin": None}, {"Origin": PROXY_ORIGIN}, {"Content-Type": "text/plain"}):
@@ -205,6 +212,53 @@ class SimulatorAPI(unittest.TestCase):
         self.assertEqual({key: state[key] for key in expected}, expected)
         self.assertEqual(json.loads(self.settings.read_text(encoding="utf-8")), expected)
         return expected
+
+    def test_clock_design(self):
+        with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:
+            directory = Path(temp)
+            # Migrate settings written before clock styles were added.
+            path = directory / "settings.json"
+            path.write_text('{"id":"rainbow","paused":true,"brightness":39}', encoding="ascii")
+            with self.simulator(directory):
+                initial = self.state()
+                self.assertEqual(initial["id"], "rainbow")
+                self.assertEqual(initial["brightness"], 39)
+                self.assertEqual(initial["clock"]["layout"], "auto")
+                self.assertFalse(initial["overlay"])
+                base = self.wait_frame(any, "initial scene")
+                saved = path.read_bytes()
+                style = dict(layout="stacked", font="segment", size=2, x=100,
+                             y=0, opacity=73, backdrop=42)
+                preview = self.request("/api/clock-preview", style)
+                self.assertEqual(len(preview), len(BLACK))
+                self.assertNotEqual(preview, base)
+                self.assertEqual(self.request("/api/clock-preview", {"opacity": 0}), base)
+                self.assertEqual(self.frame(), base)
+                self.assertEqual(path.read_bytes(), saved)
+                self.assertEqual(self.state()["clock"], initial["clock"])
+                for bad in (None, {}, {"size": 5}, {"size": True}, {"x": -1},
+                            {"y": 101}, {"opacity": 50.5}, {"backdrop": -1},
+                            {"layout": "cut"}, {"font": "missing"}, {"typo": 0}):
+                    self.request("/api/set", {"clock": bad, "brightness": 77}, 400)
+                    self.request("/api/clock-preview", json.dumps(bad).encode(), 400)
+                self.assertEqual(path.read_bytes(), saved)
+                self.request("/api/clock-preview", style, 403, Origin=None)
+                self.assertEqual(self.change(clock=style, overlay=True)["clock"], style)
+                self.wait_frame(lambda frame: frame == preview, "preview/paused panel parity")
+                style.update(x=0, font="mono")
+                self.assertEqual(self.change(clock={"x": 0, "font": "mono"})["clock"], style)
+                self.change(overlay=False)
+                self.wait_frame(lambda frame: frame == base, "remove overlay without trails")
+                self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["clock"], style)
+            with self.simulator(directory):
+                self.assertEqual(self.state()["clock"], style)
+                self.assertEqual(self.state()["brightness"], 39)
+                self.change(id="clock", paused=True)
+                self.wait_frame(lambda frame: frame != base and any(frame), "standalone clock")
+                self.change(clock={"opacity": 0})
+                self.wait_frame(lambda frame: frame == BLACK, "fully transparent clock")
+                self.change(clock={"opacity": 100})
+                self.wait_frame(any, "visible standalone clock")
 
     def test_failed_save_keeps_playback_until_retry(self):
         with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:

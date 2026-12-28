@@ -70,36 +70,6 @@ void ticker(Frame&f,const std::string& s,Color c,std::int64_t ms,int y){
     int start=64-int((ms/40)%(64+12*t.size()));
     text(f,start,y,t,c,2);
 }
-void digits(Frame&f,int x,int y,int n,Color c,int sz,bool shadow){
-    constexpr const char *shapes[]={"75557","26227","71747","71717","55711",
-                                    "74717","74757","71111","75757","75717"};
-    if(shadow) f.rect(x-2,y-2,sz*7+4,sz*5+4,{});
-    for(int d=0;d<2;++d)for(int j=0;j<5;++j)for(int k=0;k<3;++k)
-        if((shapes[d?n%10:n/10][j]-'0')&(4>>k))
-            f.rect(x+(4*d+k)*sz,y+j*sz,sz,sz,c);
-}
-void clock_face(Frame&f,const Input&in,bool alone){
-    if(alone){
-        f.clear();
-        digits(f,8,7,in.local.tm_hour,Color(45,115,255),4,false);
-        digits(f,28,36,in.local.tm_min,mint,4,false);
-        for(int j=0;j<60;++j){
-            int k=((in.local.tm_sec+60-j)%60*252/60+31)%252;
-            const int x=k<63?k:k<126?63:k<189?189-k:0;
-            const int y=k<63?0:k<126?k-63:k<189?63:252-k;
-            f.rect(std::min(x,62),std::min(y,62),2,2,hsv(38+3*j,.83f,1-j/61.f));
-        }
-    }else if(in.id=="tunnel"||in.id=="pulsar"||in.id=="spiral"||
-             in.id=="eclipse"||in.id=="reef"||in.id=="skyline"){
-        digits(f,2,2,in.local.tm_hour,ice,2,true);
-        digits(f,48,52,in.local.tm_min,gold,2,true);
-    }else{
-        f.rect(6,22,52,20,{});
-        digits(f,8,24,in.local.tm_hour,ice,3,false);
-        digits(f,35,24,in.local.tm_min,gold,3,false);
-        f.rect(31,28,2,2,mint);f.rect(31,34,2,2,mint);
-    }
-}
 std::string value(double d,int prec=0) {
     if(!std::isfinite(d))return "--";
     char out[48]; std::snprintf(out,sizeof(out),"%.*f",prec,d);return out;
@@ -139,10 +109,10 @@ void telemetry(Frame& f,std::int64_t ms,const Metrics&m,const Stats&s){
     line(43,more[page],mint);line(52,extra[page],gold);
     for(int i=0;i<9;++i)f.rect(1+i*7,62,6,2,i==page?accent:scale(accent,.18f));
 }
-void scene(Frame&f,const Input&in,const Metrics&m,const Stats&s,const std::string&url,bool overlay) {
+void scene(Frame&f,const Input&in,const Metrics&m,const Stats&s,const std::string&url) {
     f.clear();
     const auto &id=in.id;
-    if(id=="clock"){clock_face(f,in,true);return;}
+    if(id=="clock")return;
     if(id=="telemetry"){telemetry(f,in.ms,m,s);return;}
     if(id=="networkaddress"){
         center(f,5,"CLOCKPIT+",ice);
@@ -161,7 +131,6 @@ void scene(Frame&f,const Input&in,const Metrics&m,const Stats&s,const std::strin
         effects(f,in);
         motion(f,in);
     }
-    if(overlay) clock_face(f,in,false);
 }
 Frame rotate(const Frame& f,int degrees){
     if(!degrees)return f;
@@ -192,7 +161,8 @@ void make_thumbs(App& a) {
         if(in.id=="skyline")in.ms=900;
         if(in.id=="telemetry")in.ms=5000;
         if(in.id=="daycycle")in.local.tm_hour=17;
-        scene(f,in,a.metrics,a.stats,a.url,false);
+        scene(f,in,a.metrics,a.stats,a.url);
+        if(in.id=="clock")drawClock(f,in.local,in.id,ClockStyle{});
         a.thumbs.emplace(m.id,rgb_bytes(f));
     }
 }
@@ -237,7 +207,8 @@ Frame Renderer::render(Time::time_point now) {
             if(cfg.id=="tunnel" && age<4000)in.boost_ms=int(age);
             if(cfg.id=="pulsar")in.boost_ms=int(age%16000);
         }
-        scene(raw,in,metrics,stats,app.url,cfg.overlay);
+        scene(raw,in,metrics,stats,app.url);
+        localTime=in.local;
     }
     was_studio=bool(clip);
     Frame out=raw;
@@ -246,9 +217,16 @@ Frame Renderer::render(Time::time_point now) {
         if(clip->frames.empty()){out.clear();ticker(out,clip->text,clip->color,ms,25);}
         else out=clip->frames[(ms/clip->delay_ms)%clip->frames.size()];
     }
+    else if(cfg.id=="clock" || (cfg.overlay && cfg.id!="telemetry" && cfg.id!="networkaddress"))
+        drawClock(out,localTime,cfg.id,cfg.clock);
     out=rotate(out,cfg.rotation);
     if(!cfg.power)out.clear();
-    g.lock();app.preview=out;g.unlock();
+    g.lock();
+    app.preview=out;
+    app.clockBackground=raw;
+    app.clockTime=localTime;
+    app.clockScene=cfg.id;
+    g.unlock();
     outputBrightness=app.hardware_pwm?cfg.brightness:255;
     if(!app.hardware_pwm && cfg.brightness!=255)
         for(auto &v:out.data)v=std::uint8_t((v*cfg.brightness+127)/255);
