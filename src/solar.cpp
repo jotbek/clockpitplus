@@ -399,7 +399,7 @@ struct Sky {
             for(int j=0;j<8;j++){
                 int x=17+4*j;
                 Color light=j==i?Color(255,250,203):j<i?bodies[j].tint:Color(61,74,108);
-                f.rect(x,2,2,j==i?2:1,light);
+                f.rect(x,53,2,j==i?2:1,light);
             }
         }
     }

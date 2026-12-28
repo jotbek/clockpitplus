@@ -244,6 +244,25 @@ void solar_trip(){
     ++app.trigger;render.render(t+100ms);render.render(t+4100ms);
     check(render.route.sample(render.elapsed)==tour::landing(0)+1800,"retain landing after effect");
     app.choose("solar");check(opening.data==render.render(t+4200ms).data,"restart at overview");
+
+    // The automatic clock must leave both the stop indicator and every
+    // caption intact, including the longer name of the opening map.
+    std::tm when{};when.tm_hour=20;when.tm_min=12;
+    for(int p=-1;p<8;p++){
+        Input in;in.id="solar";in.ms=p<0?300:tour::landing(p)+3000;
+        Frame scene;solar(scene,in);
+        if(p>=0)check(same(scene.get(17+p*4,54),{255,250,203}),"active planet marker");
+        for(auto font:{"pixel","mono","segment"})for(int size=0;size<=4;++size){
+            ClockStyle style;style.font=font;style.size=size;
+            Frame out=scene;
+            auto bounds=drawClock(out,when,"solar",style);
+            check(bounds.h<=24 && out.data!=scene.data,"solar overlay along top edge");
+            bool intact=true;
+            for(int y=53;y<64;y++)for(int x=0;x<64;x++)
+                intact&=same(out.get(x,y),scene.get(x,y));
+            check(intact,"solar clock must preserve the marker and title");
+        }
+    }
 }
 
 void flights() {

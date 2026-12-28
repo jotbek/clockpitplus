@@ -103,12 +103,13 @@ ClockBounds drawClock(Frame& f,const std::tm& time,const std::string& id,const C
         return {8,7+pad,48,29+d.h};
     }
     if(split){
-        const int x=62-d.pair(),y=62-d.h;
+        // Solar journey reserves its bottom edge for the planet name.
+        const int x=62-d.pair(),y=id=="solar"?2:62-d.h;
         face.shade(0,0,d.pair()+4,d.h+4);
         face.shade(x-2,y-2,d.pair()+4,d.h+4);
         face.pair(2,2,time.tm_hour,hours);
         face.pair(x,y,time.tm_min,minutes);
-        return {0,0,side,side};
+        return {0,0,side,y+d.h+2};
     }
     const bool stack=style.layout=="stacked";
     const int dots=std::min(2,d.dot),spacing=std::min(2,d.gap);

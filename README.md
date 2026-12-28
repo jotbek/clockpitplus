@@ -17,7 +17,7 @@ Choose **Gallery → Clock**, then **Control → Clock face**. Tap a thumbnail t
 - **Metro** stacks large white and lime numerals beside a calendar and seconds dial.
 - **Classic** keeps the original staggered digits, seconds border and editable layout. All four faces support **Light sweep** and opacity adjustment.
 
-![Light sweep on Horizon, Orbit and Metro](docs/light-sweep.gif)
+![Light sweep on Horizon and Orbit above Metro and Classic](docs/light-sweep.gif)
 
 Tap **Light sweep** to see a meteor shower and reflected aurora on Horizon, a set of moving light trails on Orbit, a wave of color inside the digits on Metro, or a star dial and sparks on Classic. The effect leaves the actual time unchanged.
 
@@ -57,7 +57,7 @@ Open **Gallery → Clockpit+** to find the five scenes shown above. For example,
 
 <img src="docs/solar-journey.gif" width="256" alt="The camera descends from a map of eight orbits and visits all eight planets in order">
 
-Open **Gallery → Clockpit+ → Solar journey**. The camera starts above the Sun, descends toward Mercury, visits all eight planets and returns to the map. A row of eight markers shows the current stop. The tour lasts 87 seconds at 1× speed. The preview above runs at 3.75×.
+Open **Gallery → Clockpit+ → Solar journey**. The camera starts above the Sun, descends toward Mercury, visits all eight planets and returns to the map. Eight markers above the name show the current stop. With the optional clock overlay set to **Auto**, the two digit pairs stay in the top corners so every name remains visible. The tour lasts 87 seconds at 1× speed. The preview above runs at 3.75×.
 
 Tap **Next planet** to travel to the next stop. Repeated taps move the destination farther along the route. Playback continues from the new position. **Restart** returns to the orbital map. The scene uses perspective projection, rotating surface maps, moons and depth-tested rings. Sizes, distances and orbital periods are compressed to fit 64×64. The planet order follows [NASA's overview](https://science.nasa.gov/solar-system/planets/).
 
