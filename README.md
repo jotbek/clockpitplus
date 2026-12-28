@@ -42,6 +42,8 @@ The [web panel](web/) bundles the HTML, CSS and JavaScript it needs. All control
 
 Open **Gallery → Christmas tree 3D**. The tree rotates every 15 seconds at normal speed. Seven tiers of branches, glass ornaments, presents and a spiral of lights share a depth buffer. Tap **Light show** to send a wave down the branches and release sparks from the star. The effect lasts five seconds at 1× speed. The scene keeps its original `santree` ID so favorites and playlists continue to work.
 
+Solid surfaces use a softer shadow curve so the two-plane panel can show the darker branches without gaps at normal brightness. The outer edges keep their antialiasing and the sky stays black between snowflakes.
+
 ## Pixel Studio
 
 Open **Studio → Photo & video** and choose a file from your phone or drop one onto the desktop editor. The browser decodes the original locally. Only silent, uncompressed 64 × 64 RGB frames reach the clock when you press **Show on clock**. The Pi keeps the clip in memory. It never needs a video decoder.

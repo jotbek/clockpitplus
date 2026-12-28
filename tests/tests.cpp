@@ -154,6 +154,35 @@ void festive(){
     hub75::Frame packed;
     encoder.encode(wave.data,1,packed,510,160);
     check(hub75::valid(packed)&&packed.peak<=80,"Christmas light show at full exposure");
+    // Verify the actual pins in both halves, including channels split between
+    // pulses. The RGB preview alone cannot show holes from quantization.
+    for(int ms=0;ms<120000;ms+=3750){
+        Input input;
+        input.ms=ms;
+        if(ms%15000==3750)input.boost_ms=2200;
+        Frame tree;
+        christmas(tree,input);
+        for(int level : {64,255,510}){
+            encoder.encode(tree.data,ms,packed,level,160);
+            check(hub75::valid(packed) && packed.peak<=80,"Christmas scan peak");
+            int holes=0,leaks=0;
+            for(int y=0;y<64;y++){
+                hub75::Word channels=0;
+                for(int c=0;c<3;c++)channels|=hub75::bit(hub75::lines[(y/32)*3+c]);
+                for(int x=0;x<64;x++){
+                    hub75::Word bits=0;
+                    for(const auto& plane:packed.rows){
+                        const auto& row=plane[y%32];
+                        for(int part=0;part<row.parts();part++)bits|=row.mask[part][x];
+                    }
+                    const bool on=(bits&channels)!=0;
+                    if(y>=14 && y<49 && std::abs(x-31.5)<(y-10)*.413-.25 && !on)++holes;
+                    if(on && same(tree.get(x,y),{}))++leaks;
+                }
+            }
+            check(!holes && !leaks,"Christmas foliage stays solid against black");
+        }
+    }
 }
 
 void controls() {

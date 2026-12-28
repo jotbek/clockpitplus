@@ -224,6 +224,19 @@ struct Tree {
         }
         lamp(center,{255,168,34},1.7f+.52f*pulse);
     }
+    // At normal exposure a channel below 131 can quantize to zero on the
+    // two-plane panel. Give solid surfaces a continuous shadow tone, keeping
+    // the cooler highlights on the lit faces and the dark silhouette intact.
+    static void shadeSolid(unsigned char* rgb){
+        const int peak=std::max({rgb[0],rgb[1],rgb[2]});
+        constexpr int floor=137, knee=200;
+        if(!peak||peak>=knee)return;
+        const int target=floor+(knee-floor)*peak*peak*peak/(knee*knee*knee);
+        for(int i=0;i<3;i++){
+            const int v=rgb[i];
+            rgb[i]=v+(target-peak)*v*v/(peak*peak);
+        }
+    }
     void resolve(Frame &f)const{
         for(int y=0;y<64;y++)for(int x=0;x<64;x++){
             unsigned sum[3]={},empty=0;
@@ -235,6 +248,7 @@ struct Tree {
             if(empty==ss*ss)continue;
             auto b=f.data.data()+Frame::offset(x,y);
             for(int k=0;k<3;k++)b[k]=(sum[k]+empty*b[k]+2)/(ss*ss);
+            if(!empty)shadeSolid(b);
         }
         for(int i=0;i<lights;i++){
             auto [p,c,power]=lamps[i];
