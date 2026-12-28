@@ -469,6 +469,15 @@ dialog::backdrop {background:#06090dc9;backdrop-filter:blur(4px)}
 #ytSteps h3>span:first-child {background:var(--tint);color:var(--accent);border-radius:50%;width:26px;
   line-height:26px;text-align:center;font-size:14px;font-weight:650}
 #ytSteps .subtle {background:var(--card);border-color:var(--edge)}
+#ytSteps .current {box-shadow:inset 0 0 0 1px var(--accent)}
+#ytSteps .current h3>span:first-child {background:var(--hot);color:#211108}
+#ytSteps .current #ytOpen[href] {background:var(--hot);color:#211108;border:0}
+#ytSteps .current #ytOpen[aria-disabled=true] {opacity:.55}
+#ytHint.ready {color:var(--good)}
+#ytReview {padding:12px 16px;border:1px solid var(--edge);background:var(--card);border-radius:16px;margin-bottom:16px}
+#ytReview>div {flex:1;min-width:min(210px,100%)}
+#ytReview strong {color:var(--good)}
+#ytReview button {margin-left:auto}
 #ytSteps button.subtle {margin-top:auto}
 #ytOpen {display:flex;justify-content:center;align-items:center;gap:8px;font-size:14px;
   font-weight:600;border-radius:11px;text-decoration:none;margin-top:auto}
@@ -537,6 +546,7 @@ dialog::backdrop {background:#06090dc9;backdrop-filter:blur(4px)}
   #studioModes {margin-bottom:10px}
   #studioModes .filters {gap:2px}
   #mediaSources {justify-content:center}
+  #ytReview button {width:100%}
   #ytSteps,#ytActive {grid-template-columns:minmax(0,1fr);gap:14px}
   #ytSteps>div {padding:14px;gap:11px}
   #youtubeEditor {gap:12px}

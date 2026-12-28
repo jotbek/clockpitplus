@@ -61,7 +61,7 @@ const mediaStudio=(()=>{
   sample();
 
   function sync(){
-    $('mediaSend').disabled=!online||!!action||!source;
+    $('ytSend').disabled=$('mediaSend').disabled=!online||!!action||!source;
     $('mediaSave').disabled=!!action||!source;
     $('projects').disabled=!!action||youtubeStudio.sharing;
     $('mediaPlay').disabled=!source||!!action;
@@ -274,6 +274,11 @@ const mediaStudio=(()=>{
   function localize(){
     $('mediaDrop').hidden=!!source||youtubeStudio.visible;
     $('mediaLoaded').hidden=!source||youtubeStudio.visible;
+    $('ytReview').hidden=!source?.fromTab||youtubeStudio.visible;
+    if(!$('ytReview').hidden)put('ytSaveTip',source.videoId?
+      tr('Sprawdź podgląd. Po zapisaniu w Projektach ten sam link wczyta klip w tej przeglądarce.',
+         'Check the preview. Save to Designs to reuse this link in this browser.'):
+      tr('Sprawdź kadr poniżej, a następnie wyślij na zegar.','Check the crop below, then send it to the clock.'));
     if(youtubeStudio.visible){youtubeStudio.localize();sync();return}
     if(!source){sync();return}
     const video=source.video;
@@ -324,7 +329,7 @@ const mediaStudio=(()=>{
     adjustLength(rate()*clipLength);
     localize();
   }
-  function choose(file,start=0){
+  function choose(file,start=0,fromTab=false,videoId=null){
     if(!file||action)return;
     if(youtubeStudio.visible){youtubeStudio.hide();localize()}
     run(async signal=>{
@@ -332,6 +337,7 @@ const mediaStudio=(()=>{
       const next=await openFile(file,signal);
       if(signal.aborted){discard(next);return}
       if(next.video)next.start=start;
+      next.fromTab=fromTab;next.videoId=videoId;
       useSource(next);
     });
   }
@@ -346,10 +352,11 @@ const mediaStudio=(()=>{
   $('openYouTube').onclick=$('replaceYouTube').onclick=()=>showYouTube();
   function fromTab(next){
     youtubeStudio.hide();
+    next.fromTab=true;
     useSource(next);
     preview();
     display.focus({preventScroll:true});
-    $('mediaLoaded').scrollIntoView({block:'nearest'});
+    $('ytReview').scrollIntoView({block:'nearest'});
   }
   $('mediaFile').onchange=e=>{
     const file=e.target.files[0];e.target.value='';choose(file);
@@ -487,6 +494,7 @@ const mediaStudio=(()=>{
       if(!shown)request('media/cancel',{id}).catch(()=>{});
     }
   });
+  $('ytSend').onclick=()=>$('mediaSend').click();
   // Keep the small catalog separate so opening Designs never decodes every clip.
   // Saving is explicit. Only the converted frames and playback settings persist.
   const storageError=()=>Error(tr('Nie udało się otworzyć biblioteki. Sprawdź dostępne miejsce w przeglądarce.',
@@ -521,7 +529,8 @@ const mediaStudio=(()=>{
         const total=catalog.count();
         total.onsuccess=()=>{
           if(total.result>=12){done(false);return}
-          const item=catalog.add({name:chosen,thumb:frames[0],count:frames.length,fps:rate(),showFor:number('mediaDuration')});
+          const item=catalog.add({name:chosen,thumb:frames[0],count:frames.length,fps:rate(),showFor:number('mediaDuration'),
+            videoId:source.videoId||null});
           item.onsuccess=()=>{clips.add(frames,item.result);done(true)};
         };
       });
@@ -529,6 +538,31 @@ const mediaStudio=(()=>{
       toast(tr('Zapisano w Projektach','Saved to Designs'));
     }));
   };
+  async function savedVideo(videoId){
+    if(!videoId)return null;
+    return library('readonly',(catalog,clips,done)=>{
+      const request=catalog.getAll();
+      request.onsuccess=()=>done(request.result.reverse().find(row=>row.videoId===videoId));
+    });
+  }
+  async function reopen(row,stillWanted){
+    const samples=await library('readonly',(catalog,clips,done)=>{
+      const query=clips.get(row.id);
+      query.onsuccess=()=>done(query.result);
+    });
+    if(!Array.isArray(samples)||!samples.length||samples.length!==row.count||samples.length>maxFrames||
+       !samples.every(frame=>frame instanceof Uint8Array&&frame.length===size))throw storageError();
+    if(!stillWanted()||action)return;
+    closeModal();
+    $('mediaMode').click();
+    const node=canvas();
+    drawRGB(node,samples[0]);
+    message();
+    useSource({...row,samples,node,w:64,h:64,video:row.count>1,duration:row.count/row.fps,
+      fromTab:!!row.videoId});
+    cache=samples;
+    draw(samples[0],0);sync();
+  }
   async function list(container){
     try{
       const items=await library('readonly',(catalog,clips,done)=>{
@@ -544,21 +578,7 @@ const mediaStudio=(()=>{
         text.append(el('small',row.count>1?num(row.count/row.fps,2)+' s · '+row.fps+' FPS':tr('Zdjęcie','Photo')));
         const load=button(null,async()=>{
           try{
-            const samples=await library('readonly',(catalog,clips,done)=>{
-              const query=clips.get(row.id);
-              query.onsuccess=()=>done(query.result);
-            });
-            if(!samples||!samples.length||samples.length!==row.count||samples.length>maxFrames||
-               !samples.every(frame=>frame instanceof Uint8Array&&frame.length===size))throw storageError();
-            if(!container.isConnected||!$('modal').open)return;
-            closeModal();
-            $('mediaMode').click();
-            const node=canvas();
-            drawRGB(node,samples[0]);
-            message();
-            useSource({...row,samples,node,w:64,h:64,video:row.count>1,duration:row.count/row.fps});
-            cache=samples;
-            draw(samples[0],0);sync();
+            await reopen(row,()=>container.isConnected&&$('modal').open);
           }catch{load.textContent=tr('Nie udało się otworzyć pliku','Could not open file')}
         },'');
         load.append(preview,text);
@@ -577,5 +597,5 @@ const mediaStudio=(()=>{
       }
     }catch{container.textContent=storageError().message}
   }
-  return {localize,sync,stop,list,choose,fromTab};
+  return {localize,sync,stop,list,choose,fromTab,savedVideo,reopen};
 })();

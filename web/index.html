@@ -214,16 +214,17 @@
         </div>
         <div id="ytSteps">
           <div class="stack">
-            <h3><span>1</span><label for="ytInput" data-pl="Link lub wyszukiwanie">Link or search</label></h3>
+            <h3><span>1</span><label for="ytInput" data-pl="Znajdź i otwórz film">Find and open a video</label></h3>
             <input id="ytInput" type="search" autocomplete="off" spellcheck="false" maxlength="1024" enterkeyhint="go" aria-describedby="ytHint">
             <p id="ytHint" aria-live="polite"></p>
             <a class="subtle" id="ytOpen" target="_blank" rel="noopener noreferrer"><i data-icon="external"></i><span id="ytTitle"></span></a>
+            <button id="ytSaved" hidden class="primary"><i data-icon="folder"></i><span data-pl="Wczytaj zapisany fragment">Load saved clip</span></button>
           </div>
           <div class="stack">
-            <h3><span>2</span><span data-pl="Wczytaj obraz">Bring in the video</span></h3>
-            <p id="ytShareInfo" data-pl="Uruchom film w drugiej karcie. Wróć tutaj, wybierz tę kartę i zaznacz obszar z filmem.">Play the video in another tab. Return here, share that tab and select the video area.</p>
+            <h3><span>2</span><span id="ytNext"></span></h3>
+            <p id="ytShareInfo" data-pl="Wróć tutaj, gdy film już gra. Kliknij poniżej i w oknie przeglądarki wybierz kartę z filmem.">With the video playing, come back here. Click below, then select the video tab in the browser picker.</p>
             <button class="primary" id="ytShare"><i data-icon="layers"></i><span data-pl="Wybierz kartę">Share a tab</span></button>
-            <p id="ytNoShare" hidden data-pl="Ta przeglądarka nie udostępnia kart. Wybierz własny plik lub dozwolone nagranie ekranu. Na komputerze możesz udostępnić kartę w Chrome lub Edge.">This browser cannot share a tab. Choose your own video or an authorized screen recording. You can also share a tab in desktop Chrome or Edge.</p>
+            <p id="ytNoShare" hidden data-pl="Ten telefon nie przekaże filmu z samego linku. Wybierz z galerii własny film lub dozwolone nagranie ekranu. Na komputerze możesz wybrać kartę w Chrome lub Edge.">This browser cannot send a video from a link alone. Pick your own video or an authorized screen recording from your gallery. Desktop Chrome or Edge can share a tab.</p>
             <button class="subtle" id="ytFileButton"><i data-icon="upload"></i><span data-pl="Wybierz film lub nagranie">Choose video or recording</span></button>
             <input id="ytFile" type="file" accept="video/*,.mov,.webm,.mp4,.m4v" hidden>
           </div>
@@ -240,7 +241,7 @@
             </div>
           </div>
           <div class="stack">
-            <div class="row"><strong class="ytLive" data-pl="Udostępnianie karty">Sharing a tab</strong><button class="subtle end" id="ytStop" data-pl="Zakończ">Stop sharing</button></div>
+            <div class="row"><strong class="ytLive" data-pl="3 · Nagraj fragment">3 · Capture a clip</strong><button class="subtle end" id="ytStop" data-pl="Zakończ">Stop sharing</button></div>
             <div class="stack" id="ytSettings">
               <div class="row">
                 <label for="ytFPS" data-pl="Liczba klatek">Frame rate</label>
@@ -270,6 +271,11 @@
         <p class="ytPrivacy" data-pl="Używaj materiałów, które możesz udostępniać. Link otwiera YouTube. Studio nie pobiera filmu z serwisu. Na zegar trafią tylko zatwierdzone klatki 64 × 64 bez dźwięku.">Use videos you have permission to share. Links open YouTube without downloading a file. Only the silent 64 × 64 frames you approve go to the clock.</p>
       </article>
       <p role="alert" id="mediaError" hidden></p>
+      <div class="row wrap" id="ytReview" hidden>
+        <div><strong data-pl="Fragment gotowy" id="ytReady">Ready to preview</strong>
+          <p id="ytSaveTip"></p></div>
+        <button class="primary" id="ytSend"><i data-icon="send"></i><span data-pl="Pokaż na matrycy">Show on clock</span></button>
+      </div>
       <div class="twoCol" id="mediaLoaded" hidden>
         <div class="card mediaPreview">
           <div class="row">

@@ -88,11 +88,16 @@ async function test(){
     await page.locator('#content button.primary').click();
     await page.locator('#toast').filter({hasText:'Saved to Designs'}).waitFor();
     assert.equal(requests.length,0);
+    await page.locator('#replaceYouTube').click();
+    await page.locator('#ytInput').fill('https://www.youtube.com/watch?v=abcd1234XYZ');
+    await page.locator('#ytSaved').click();
+    await page.locator('#ytReview').waitFor();
+    assert.equal(requests.length,0);
     await studio();
     await page.locator('#projects').click();
     await page.locator('#content .project button').first().click();
     await page.locator('#mediaLoaded').waitFor();
-    await page.locator('#mediaSend').click();
+    await page.locator('#ytSend').click();
     await page.locator('#home:not([hidden])').waitFor();
     const active=await state();
     assert(active.studio_frames>8&&active.studio_fps===15);

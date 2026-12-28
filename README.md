@@ -68,6 +68,8 @@ Open **Studio → Photo & video → YouTube**. Use videos you own or have permis
 
 On phones without tab sharing, select **Choose video or recording** and open your own original or an authorized screen recording. A link timestamp also sets the initial trim position when it fits inside the file. If the browser blocks capture or the picture is black, use an authorized source file. You can get your own uploads from [YouTube Studio](https://support.google.com/youtube/answer/56100?hl=en).
 
+When you save a clip with a video link, Designs keeps the video ID with the converted frames in that browser. Paste the same video link again to **Load saved clip**. If several clips share the ID, Studio offers the latest one. Open **Designs** to choose an earlier version.
+
 ## Run the simulator
 
 On Debian 13 or Raspberry Pi OS Trixie, install the dependencies and build in the checkout.

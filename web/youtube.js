@@ -7,6 +7,7 @@ const youtubeStudio=(()=>{
   const supported=()=>window.isSecureContext && typeof navigator.mediaDevices?.getDisplayMedia==='function';
   const full=()=>({x:0,y:0,w:1,h:1});
   let session=null,recording=null,drag=null,region=full(),source=null;
+  let opened=false,matched=null;
 
   function seconds(text){
     if(!text)return 0;
@@ -47,6 +48,8 @@ const youtubeStudio=(()=>{
   }
   function lookup(){
     source=destination(input.value);
+    matched=null;
+    $('ytSaved').hidden=true;
     const invalid=!source&&!!input.value.trim();
     input.setAttribute('aria-invalid',String(invalid));
     $('ytHint').classList.toggle('error',invalid);
@@ -54,12 +57,35 @@ const youtubeStudio=(()=>{
     if(source)link.href=source.url.href;
     else link.removeAttribute('href');
     put('ytTitle',source?.query?tr('Szukaj w YouTube','Search on YouTube'):tr('Otwórz w YouTube','Open on YouTube'));
+    $('ytHint').classList.toggle('ready',!!source?.id);
     const hint=invalid?tr('Wklej prawidłowy link do filmu YouTube lub wpisz hasło.','Enter a YouTube video link or a search term.'):
-      source?.id?source.id+(source.time?' · '+tr('od ','start at ')+duration(source.time):''):
+      source?.id?tr('✓ Rozpoznano link','✓ Video link recognized')+
+        (source.time?' · '+tr('od ','start at ')+duration(source.time):'')+
+        (supported()?tr('. Otwórz film, uruchom go i wróć tutaj.','. Open the video, press play, then come back here.'):
+          tr('. Aby wysłać obraz na zegar, wybierz plik w kroku 2.','. Choose your file in step 2 to send it to the clock.')):
       source?.query?tr('Wyniki otworzą się w nowej karcie.','Results open in a new tab.'):
       tr('Możesz wkleić link do filmu, Shorts lub transmisji, również z czasem startu.',
         'Works with videos, Shorts, live streams and timestamped links.');
     put('ytHint',hint);
+    steps();
+    const wanted=source;
+    if(source?.id)mediaStudio.savedVideo(source.id).then(row=>{
+      if(source!==wanted||!row||box.hidden)return;
+      matched=row;
+      $('ytSaved').hidden=false;
+      $('ytSaved').title=row.name;
+      put('ytHint',tr('✓ W Projektach jest zapisany fragment ','✓ Saved in Designs · ')+row.name);
+      steps();
+    }).catch(()=>{});
+  }
+  function steps(){
+    const first=!opened&&!matched&&(!source?.id||supported());
+    link.parentElement.classList.toggle('current',first&&!matched);
+    $('ytShare').parentElement.classList.toggle('current',!first&&!matched);
+    $('ytShare').className=first||matched?'subtle':'primary';
+    $('ytFileButton').className=supported()||matched?'subtle':'primary';
+    put('ytNext',supported()?tr('Wybierz kartę z filmem','Share the video tab'):
+      tr('Wybierz film z galerii','Choose from your gallery'));
   }
   function message(text=''){
     put('ytMessage',text);
@@ -81,7 +107,6 @@ const youtubeStudio=(()=>{
     lookup();timing();
     $('ytShare').hidden=$('ytShareInfo').hidden=!supported();
     $('ytNoShare').hidden=supported();
-    $('ytFileButton').className=supported()?'subtle':'primary';
   }
   function sync(){
     const ready=!!session?.ready;
@@ -128,17 +153,24 @@ const youtubeStudio=(()=>{
   };
   $('ytReset').onclick=()=>setArea(full());
   $('ytFPS').onchange=$('ytSeconds').oninput=timing;
-  input.oninput=()=>{message();lookup()};
+  input.oninput=()=>{opened=false;message();lookup()};
+  link.onclick=()=>{if(source){opened=true;steps()}};
+  $('ytSaved').onclick=async()=>{
+    const row=matched;
+    if(!row)return;
+    try{await mediaStudio.reopen(row,()=>matched===row&&!box.hidden&&!session)}
+    catch(e){message(e.message)}
+  };
   input.onkeydown=e=>{
     if(e.key==='Enter'&&!e.isComposing){e.preventDefault();lookup();if(source)link.click()}
   };
   $('ytFileButton').onclick=()=>$('ytFile').click();
   $('ytFile').onchange=e=>{
     const file=e.target.files[0];e.target.value='';
-    if(file)mediaStudio.choose(file,source?.time||0);
+    if(file)mediaStudio.choose(file,source?.time||0,true,source?.id);
   };
   function show(value){
-    box.hidden=false;
+    box.hidden=false;opened=false;
     if(value!=null)input.value=value;
     message();sync();
   }
@@ -228,7 +260,7 @@ const youtubeStudio=(()=>{
     const length=frames.length;
     node.getContext('2d').putImageData(frames[0],0,0);
     mediaStudio.fromTab({name,node,w:node.width,h:node.height,rasters:frames,
-      fps,duration:length/fps,video:length>1});
+      fps,duration:length/fps,video:length>1,videoId:source?.id});
   }
   function take(job){
     if(job!==recording)return;
