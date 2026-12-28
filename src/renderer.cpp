@@ -106,26 +106,36 @@ std::string value(double d,int prec=0) {
 void telemetry(Frame& f,std::int64_t ms,const Metrics&m,const Stats&s){
     const int page=int(ms/4000%9);
     const Color accent=hsv(172+page*34,.78,1);
-    const std::string labels[]={"PANEL","CPU","ZASILANIE","PAMIEC","WI-FI","SYSTEM","KARTA SD","KLATKI","SIEC"};
+    const auto rate=[](double kbps) {
+        if(!std::isfinite(kbps))return std::string("--");
+        if(kbps<999.5)return value(kbps,kbps<9.95?1:0)+"KBPS";
+        return value(kbps/1000.,kbps<9950?1:0)+"MBPS";
+    };
+    const std::string labels[]={"PANEL","CPU","POWER","MEMORY","WI-FI","UPTIME","STORAGE","FRAMES","SYSTEM"};
     const std::string primary[]={value(s.fps),value(m.temp_c,1),value(m.core_v,3),
         value(m.ram_used_mb),value(m.wifi_dbm),value(m.uptime_s/3600.,1),
         value(m.disk_used_gb,1),value(s.frames),value(m.load1,2)};
-    const std::string units[]={"FPS","STOPNI C","V CORE","MB RAM","DBM","GODZ.","GIB","RAZEM","LOAD 1M"};
-    const std::string more[]={value(s.scan_hz)+" HZ",value(m.cpu_pct)+"% CPU","WEJ. 5V",
-        value(m.ram_total_mb)+" MB SUM","RX "+value(m.rx_kbps/1000.,1)+" MBIT",m.ntp?"NTP OK":"NTP --",
-        "Z "+value(m.disk_total_gb,1)+" GB","MAX "+value(s.peak_channels),"IP"};
-    const std::string extra[]={value(s.render_ms,1)+" MS",value(m.cpu_mhz)+" MHZ","BRAK ADC",
-        value(m.process_mb,1)+" MB APP","TX "+value(m.tx_kbps/1000.,1)+" MBIT",m.throttled.empty()?"FLAGS --":("FLAG "+m.throttled),
-        value(m.disk_total_gb-m.disk_used_gb,1)+" FREE","REP "+value(s.skipped),""};
+    const std::string units[]={"FPS","DEG C","V CORE","MIB USED","DBM","HOURS","GIB USED","TOTAL","LOAD 1M"};
+    const std::string more[]={value(s.scan_hz)+" HZ",value(m.cpu_pct)+"% CPU","5V INPUT",
+        "OF "+value(m.ram_total_mb)+" MIB","RX "+rate(m.rx_kbps),m.ntp?"NTP OK":"NTP --",
+        "OF "+value(m.disk_total_gb,m.disk_total_gb<99.95?1:0)+"GIB","PEAK "+value(s.peak_channels),"IP ADDRESS"};
+    const std::string extra[]={value(s.render_ms,1)+" MS",value(m.cpu_mhz)+" MHZ","NO SENSOR",
+        "APP "+value(m.process_mb,m.process_mb<9.95?1:0)+"MIB","TX "+rate(m.tx_kbps),
+        m.throttled.empty()?"FLAGS --":("FLAGS "+m.throttled),
+        value(m.disk_total_gb-m.disk_used_gb,1)+" FREE","REP "+value(s.skipped),m.ip.empty()?"--":m.ip};
+    // Ten 5x7 glyphs fit. Pause at both ends of a long IP, flag or counter.
+    const auto line=[&](int y,const std::string& str,Color color){
+        if(str.size()<=10){center(f,y,str,color);return;}
+        const int overflow=int(str.size())*6-1-60;
+        const int progress=std::clamp(int(ms%4000)-500,0,3000);
+        text(f,2-overflow*progress/3000,y,decode(str),color);
+    };
     f.clear(); center(f,2,labels[page],accent);
     f.rect(3,12,58,1,scale(accent,.28f));
-    center(f,16,primary[page],{230,246,255},primary[page].size()>5?1:2);
+    if(primary[page].size()<=5)center(f,16,primary[page],{230,246,255},2);
+    else line(16,primary[page],{230,246,255});
     center(f,33,units[page],accent);
-    center(f,43,more[page],mint);center(f,52,extra[page],gold);
-    if(page==8){
-        const auto ip=decode(m.ip.empty()?"--":m.ip);
-        text(f,ip.size()>10?4-int((ms%4000)*int(ip.size()*6-56)/4000):(65-int(ip.size())*6)/2,52,ip,gold);
-    }
+    line(43,more[page],mint);line(52,extra[page],gold);
     for(int i=0;i<9;++i)f.rect(1+i*7,62,6,2,i==page?accent:scale(accent,.18f));
 }
 void scene(Frame&f,const Input&in,const Metrics&m,const Stats&s,const std::string&url,bool overlay) {

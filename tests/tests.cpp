@@ -217,6 +217,20 @@ void telemetry() {
     app.metrics.temp_c = 52.3;
     auto cpu = renderer.render(t+40s);
     check(!pages.count(checksum(cpu)), "CPU temperature update");
+
+    app.metrics.rx_kbps = 12345;
+    app.metrics.tx_kbps = 165;
+    auto wifi = renderer.render(t+52s);
+    check(checksum(wifi)==checksum(renderer.render(t+55s)), "Wi-Fi rates should fit without scrolling");
+    for (int y=43; y<59; ++y)
+        for (int x : {0,1,62,63})
+            check(same(wifi.get(x,y),{}), "Wi-Fi text clipped");
+
+    app.metrics.ip = "192.0.2.123";
+    auto first = checksum(renderer.render(t+68s));
+    check(first==checksum(renderer.render(t+68400ms)), "hold start of IP");
+    auto last = checksum(renderer.render(t+71600ms));
+    check(first!=last && last==checksum(renderer.render(t+71900ms)), "scroll and hold end of IP");
 }
 
 void panel() {

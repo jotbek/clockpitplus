@@ -31,7 +31,7 @@ inline constexpr Module modules[]={
     {"tunnel","Tunel 3D","Tunnel 3D","classic","boost"},
     {"aurora","Zorza polarna","Northern lights","plus",""},
     {"terrain","Lot nad górami","Terrain flight","plus",""},
-    {"telemetry","Parametry urządzenia","Device metrics","device",""},
+    {"telemetry","Device stats","Device stats","device",""},
     {"networkaddress","Adres sieciowy","Network address","device",""}
 };
 inline bool known(const std::string& id) {

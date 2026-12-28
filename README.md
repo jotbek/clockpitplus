@@ -14,7 +14,7 @@ Przeniosłem 18 modułów z [Clockpita dla Pico W](https://github.com/jotbek/clo
 | Ruch i geometria | Tunel 3D, Pulsar 3D, Torus 3D, Spirala, Odbicia, Labirynt, Mandelbrot |
 | Światło i symulacje | Ognista plazma, Gra w życie, Cyfrowy deszcz, Kolorowy wir, Lawa, Kominek, Tęcza, Choinka |
 | Nowe animacje | Zorza polarna, Lot nad górami |
-| Diagnostyka | Parametry urządzenia |
+| Diagnostyka | Device stats |
 
 W galerii wybierzesz scenę lub zbudujesz pokaz. Możesz zmienić jasność, tempo i obrót, wstrzymać animację, włączyć zegar na tle sceny lub wywołać specjalny efekt w Tunelu i Pulsarze. Pixel Studio wyświetla tekst, rysunki, zdjęcia oraz animacje do czterech klatek. Po upływie ustawionego czasu wraca poprzednia scena.
 
@@ -50,7 +50,7 @@ W trybie `--display` proces wymaga zgodnego modelu, dostępu do `/dev/gpiomem` i
 
 ## Jak czytać pomiary
 
-Parametry urządzenia zmieniają stronę co cztery sekundy. W telefonie dostępne są też wykresy i eksport CSV. Brak odczytu jest oznaczony jako niedostępny.
+Moduł **Device stats** pokazuje po angielsku dziewięć ekranów na matrycy i w podglądzie telefonu. Przy normalnej szybkości ekran zmienia się co cztery sekundy. W zakładce Pomiary dostępne są też wykresy i eksport CSV. Brak odczytu jest oznaczony jako niedostępny.
 
 - **FPS** mierzy nowe klatki przekazane do wyświetlenia. Cel to 50 kl./s. **Hz** podaje liczbę pełnych przebiegów skanowania matrycy na sekundę. Ten sam obraz może zostać przesłany kilka razy.
 - **Czas klatki** obejmuje przygotowanie obrazu i kodowanie danych. Odwrotność tego czasu nie wyznacza liczby klatek widocznych na panelu.

@@ -134,6 +134,9 @@ class SimulatorAPI(unittest.TestCase):
         for module in modules:
             name = module["id"]
             self.assertTrue(module["pl"] and module["en"], name)
+            if name == "telemetry":
+                self.assertEqual(module["pl"], "Device stats")
+                self.assertEqual(module["en"], "Device stats")
             self.assertTrue(any(self.frame("/api/thumb/" + name)), name)
             self.change(id=name, paused=True)
             previous = self.wait_frame(lambda f: f != previous and any(f), name)
