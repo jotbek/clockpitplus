@@ -45,6 +45,7 @@ __pycache__/
 *.app
 
 # Build directories
+/case/bambu/*.gcode.3mf
 [Bb]uild/
 [Bb]uild-*/
 cmake-build-*/

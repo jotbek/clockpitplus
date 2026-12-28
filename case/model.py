@@ -116,7 +116,7 @@ def export(name,part):
     print(name, mesh.extents.round(2), round(mesh.volume/1000,2), 'cm3',flush=True)
 
 
-def assembly(parts):
+def assembly(parts, filename='assembly.step', panel_offset=1.0):
     # Standing on the two feet. Global axes in the STEP are X right, Y front, Z up.
     # Right-handed CAD axes require flipping X in the motion from the print position.
     def pose(p):
@@ -134,7 +134,7 @@ def assembly(parts):
     # Envelopes for checking nominal fit only. Cables and plugs are not modelled.
     def envelope(x,y,z,offset):
         return pose(cq.Solid.makeBox(x,y,z,(-x/2,-y/2,offset)))
-    refs=[('Panel-reference',envelope(PANEL,PANEL,17.6,SEAT+1),cq.Color(.05,.06,.07)),
+    refs=[('Panel-reference',envelope(PANEL,PANEL,17.6,SEAT+panel_offset),cq.Color(.05,.06,.07)),
           ('Pi-stack-reference',envelope(65,30,34,6),cq.Color(.13,.41,.27))]
     bodies=fixed+refs
     for i,(name,p,color) in enumerate(bodies):
@@ -142,7 +142,7 @@ def assembly(parts):
         for other,q,_ in bodies[:i]:
             assert p.intersect(q).Volume()<.01, (name,other)
         assert p.BoundingBox().zmin>=-.001, name
-    model.export(str(OUT.parent/'assembly.step'))
+    model.export(str(OUT.parent/filename))
     print('Nominal fit verified',flush=True)
 
 

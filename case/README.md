@@ -4,14 +4,37 @@ A PETG enclosure for a 64×64 P2.5 RGB matrix, a Raspberry Pi Zero 2 W and an Ad
 
 ![Enclosure rendering with the Black hole animation](clockpit.png)
 
-The rendering comes from the CAD model. The nominal assembly passed the digital clearance checks and the projects were sliced in Bambu Studio. A physical print and fit check on the specific S2 panel are still outstanding.
+The CAD model passed nominal clearance checks and the projects were sliced in Bambu Studio. The first 161.6 mm gauge has been printed and fits both axes of one S2 with slight clearance. Thread size, insert locations and the assembled enclosure still need a physical fit check.
+
+## Screw-on S2 version
+
+The [S2 body](bambu/01-body-s2.3mf) uses four mounting tabs along two opposite edges. It accepts the original back and feet and keeps the 161.6 mm pocket. Use either this body or the original adhesive version. The small holes in the original **00-fit** gauge are for testing cover screws.
+
+**Print [00-s2-corner](bambu/00-s2-corner.3mf) before the screw-on body.** The working dimensions come from a photograph of a 160 mm panel. The estimated center spacing is 90 mm along one edge and 148 mm across the panel, placing the centers 6 mm in from the edge. The slots are 9.4 × 5.6 mm. Check the actual hardware before committing to a large print.
+
+<img src="s2-corner.png" alt="The corner gauge resting over two brass inserts with the raised lips outside the frame" width="420"> <img src="s2-body.png" alt="Rear view with the cover removed. Three screws are shown installed and the last slot is open to show the insert." width="420">
+
+The renders show the alignment on a simplified rear frame. The CAD model omits the detailed PCB, wiring and connectors.
+
+1. Shut down the Pi and unplug DC and USB. Support the panel by its frame, keeping pressure off the LEDs. Place the printed L over a rear corner. Its raised lips wrap around the outside. Leave about 0.8 mm of clearance at each lip to simulate the centered panel.
+2. Check both brass centers through the slots. Repeat on the other corners. The gauge must sit flat on the plastic frame without pressing on components. If either center is obscured, measure the center spacing along one edge and the center-to-edge offset. Adjust `SPACING` and `INSET` in [panel_s2.py](panel_s2.py) and print another gauge.
+3. Confirm the insert thread and usable depth separately. The slot size describes clearance only. Use four matching machine screws with flat bearing surfaces and suitable washers of about 10 mm outside diameter. Allow 3.6 mm for the tab, plus the washer and the verified thread engagement. Leave clearance at the bottom of the insert. Never force a screw or use a cover screw in a brass insert.
+4. Seat the panel from the front. Before installing the rear cover, start all four screws by hand from inside the housing, through the tabs and into the inserts. Tighten gently in a diagonal pattern. The S2 version needs no mounting tape. Follow the common Pi, cable and foot instructions below.
+
+| S2 plate | PETG | P2S estimate |
+|---|---:|---:|
+| [00-s2-corner](bambu/00-s2-corner.3mf) · 50 × 50 × 7.6 mm | 5.6 g | 20 min |
+| [01-body-s2](bambu/01-body-s2.3mf) · four slotted tabs | 285.1 g | 6 h 56 min |
+| S2 body, back and pair of feet, excluding gauges | 384.8 g | about 10 h 4 min |
+
+Use the supplied 0.20 mm layer profile and orientation. The first two layers above the screw recess bridge in perpendicular directions. Changing layer height, orientation or adaptive slicing can remove this feature. The [S2 STEP assembly](assembly-s2.step) positions the panel directly against the tabs. [STL and STEP parts](parts/) are also available.
 
 ## Check the fit first
 
 **Print [00-fit.3mf](bambu/00-fit.3mf) first.** The reference panel measures 160 × 160 × 17.6 mm, based on the [comparable Adafruit 3649 panel](https://www.adafruit.com/product/3649). S2 variants can have different rear frames and connector positions. The design accepts different matrix screw patterns. The Pi mounts use the 58 × 23 mm spacing in the [Zero 2 W mechanical drawing](https://datasheets.raspberrypi.com/rpizero2/raspberry-pi-zero-2-w-mechanical-drawing.pdf).
 
 1. Fit the gauge across opposite edges of the rear frame. Rotate it 90° and check the other pair. Keep it clear of the LEDs and PCB components. The gauge spans 161.6 mm, giving 0.8 mm clearance per side. Use calipers to check any interference.
-2. Measure from the rear frame seating surface to the tallest LED. The panel and mounting tape together must fit within 19.8 mm. Look for flat areas on the frame that accept 5–6 mm wide tape. Check that the connectors and components fit inside the 146.4 × 146.4 mm opening.
+2. Measure from the rear frame seating surface to the tallest LED. The panel must fit within 19.8 mm. For the adhesive version include the thickness of the tape and look for flat areas on the frame that accept 5–6 mm wide strips. Check that connectors and components fit inside the 146.4 × 146.4 mm opening and clear the four local tabs on the S2 body.
 3. Try a screw in the smaller hole (Ø2.5 mm). The larger hole (Ø3.6 mm) matches the cover clearance hole. Adjust the CAD parameters before printing the body if needed. Scaling the entire assembly also changes the Pi mounting pattern.
 
 ## Print projects
@@ -30,12 +53,12 @@ These estimates come from reopening and slicing each project in Bambu Studio 02.
 
 ## Assembly
 
-Gather four short plastic screws around 3 × 12 mm, four M2.5 × 14 mm screws with low-profile nuts, insulating washers, thin double-sided mounting tape for plastics (about 1 mm thick) and a cable tie up to 2.5 mm wide. Choose the Pi screw length to suit your standoffs and the space below the Bonnet. This enclosure is designed for desktop use.
+Gather four short screws for plastics around 3 × 12 mm for the cover, four M2.5 × 14 mm screws with low-profile nuts, insulating washers and a cable tie up to 2.5 mm wide. For the matrix, use the matching machine screws and washers described above with the S2 body or thin double-sided mounting tape for plastics (about 1 mm thick) with the original body. Choose the Pi screw length to suit your standoffs and the space below the Bonnet. This enclosure is designed for desktop use.
 
-1. Shut down the Pi and unplug power and USB. Dry-fit all parts and check connector clearances before applying tape.
+1. Shut down the Pi and unplug power and USB. Dry-fit all parts and check connector clearances.
 2. Mount the Pi on the four 6 mm standoffs inside the rear cover. Insert the screws from the outside through the cover and standoffs. Keep metal hardware clear of both boards. The Bonnet should face the matrix. If space is tight, use suitable female-to-female spacers in place of the nuts.
 3. Route the power plug through the nearer 20 × 31 mm opening. Use the adjacent slots for cable strain relief. Run the HUB75 ribbon to the panel input. Keep both the power and data cables free of compression and sharp bends. Check the [Bonnet wiring guide](https://learn.adafruit.com/adafruit-rgb-matrix-bonnet-for-raspberry-pi/pinouts).
-4. Mount the matrix from the front using strips of tape on the flat frame where it meets the perimeter ledge. Keep adhesive off the electronics and LEDs. Press only on the frame edges and center the panel. If there is too little flat contact area, adjust the ledge before bonding.
+4. For the original **01-body**, mount the matrix from the front using strips of tape on the flat frame where it meets the perimeter ledge. Keep adhesive off the electronics and LEDs. Press only on the frame edges and center the panel. If there is too little flat contact area, adjust the ledge before bonding. For **01-body-s2**, use the four tabs described above.
 5. Hand-tighten the four rear corner screws. Check that the cover closes without compressing electronics or blocking the vents. Place the feet about 57 mm to each side of the centerline with the lower lip toward the screen. Check the temperature in **Device stats** after startup.
 
 ![Rear vents, power cable openings and Pi mounting points](rear.png)
@@ -47,6 +70,7 @@ Gather four short plastic screws around 3 × 12 mm, four M2.5 × 14 mm screws wi
 ```sh
 python -m pip install cadquery==2.8.0 trimesh==5.2.6
 python model.py
+python panel_s2.py
 ```
 
 On Windows, [slice_p2s.py](slice_p2s.py) uses the local Bambu Studio installation. It writes editable 3MF projects, reopens and slices them for verification, and saves the estimates as JSON. It leaves printing to the operator.
@@ -55,4 +79,11 @@ On Windows, [slice_p2s.py](slice_p2s.py) uses the local Bambu Studio installatio
 foreach ($file in Get-ChildItem -LiteralPath parts -Filter '*.stl') {
     python slice_p2s.py $file.FullName -o bambu --walls 4 --infill 15
 }
+```
+
+For the screw-on variant, verify the local slice at the four bridge locations. This check expects the centered P2S plate generated by the script. It inspects the paths on the first two layers over the recesses. Keep the printer-specific G-code local.
+
+```powershell
+python slice_p2s.py parts/01-body-s2.stl -o bambu --walls 4 --infill 15 --keep-sliced
+python check_s2_slice.py bambu/01-body-s2.gcode.3mf
 ```
