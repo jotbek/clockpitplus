@@ -89,7 +89,8 @@ void clock_face(Frame&f,const Input&in,bool alone){
             const int y=k<63?0:k<126?k-63:k<189?63:252-k;
             f.rect(std::min(x,62),std::min(y,62),2,2,hsv(38+3*j,.83f,1-j/61.f));
         }
-    }else if(in.id=="tunnel"||in.id=="pulsar"||in.id=="spiral"){
+    }else if(in.id=="tunnel"||in.id=="pulsar"||in.id=="spiral"||
+             in.id=="eclipse"||in.id=="reef"||in.id=="skyline"){
         digits(f,2,2,in.local.tm_hour,ice,2,true);
         digits(f,48,52,in.local.tm_min,gold,2,true);
     }else{
@@ -153,6 +154,9 @@ void scene(Frame&f,const Input&in,const Metrics&m,const Stats&s,const std::strin
         tunnel.scene(int(in.ms%clockpit::period),in.boost_ms<0?4000:std::min(4000,in.boost_ms));
         f.data=tunnel.frame;
     }else if(id=="aurora"||id=="terrain")showcase(f,in);
+    else if(id=="eclipse")eclipse(f,in);
+    else if(id=="reef")reef(f,in);
+    else if(id=="skyline")skyline(f,in);
     else{
         effects(f,in);
         motion(f,in);
@@ -184,6 +188,8 @@ void make_thumbs(App& a) {
         if(in.id=="networkaddress")in.ms=2600;
         if(in.id=="maze")in.ms=17500;
         if(in.id=="bounce")in.ms=3350;
+        if(in.id=="reef")in.ms=3000;
+        if(in.id=="skyline")in.ms=900;
         if(in.id=="telemetry")in.ms=5000;
         if(in.id=="daycycle")in.local.tm_hour=17;
         scene(f,in,a.metrics,a.stats,a.url,false);

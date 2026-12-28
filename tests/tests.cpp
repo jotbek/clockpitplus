@@ -72,6 +72,26 @@ void collection() {
     }
 }
 
+void new_scenes() {
+    App app;
+    Renderer renderer(app);
+    hub75::Encoder encoder;
+    hub75::Frame packed;
+    auto t = Time::now();
+    for (std::string id : {"eclipse", "reef", "skyline"}) {
+        app.choose(id);
+        std::set<std::uint32_t> frames;
+        for (int ms : {0, 900, 2700, 8000, 14500, 27980, 28000, 67310, 3600000}) {
+            auto image=renderer.render(t+milliseconds(ms));
+            check(lit(image)>60,id+" too few lit pixels");
+            encoder.encode(image.data,ms,packed);
+            check(hub75::valid(packed) && packed.peak<=80,id+" unsafe panel encoding");
+            frames.insert(checksum(image));
+        }
+        check(frames.size()>=7,id+" insufficient motion");
+    }
+}
+
 void flights() {
     App app;
     Renderer renderer(app);
@@ -273,6 +293,7 @@ int self_test() {
         flights();
         controls();
         studio();
+        new_scenes();
         telemetry();
         panel();
         std::printf("PASS  %zu scenes, controls, studio, telemetry and HUB75 encoder\n",

@@ -127,7 +127,8 @@ class SimulatorAPI(unittest.TestCase):
         modules = info["modules"]
         ids = {module["id"] for module in modules}
         self.assertEqual(len(ids), len(modules))
-        self.assertGreaterEqual(len(ids), 21)
+        self.assertGreaterEqual(len(ids), 24)
+        self.assertTrue({"eclipse","reef","skyline"}.issubset(ids))
         self.request("/api/thumb/unknown", status=404)
         self.change(power=False)
         previous = self.wait_frame(lambda f: f == BLACK, "power off")

@@ -73,4 +73,7 @@ struct Input {
 void effects(Frame&,const Input&);
 void motion(Frame&,const Input&);
 void showcase(Frame&,const Input&);
+void reef(Frame&,const Input&);
+void eclipse(Frame&,const Input&);
+void skyline(Frame&,const Input&);
 }

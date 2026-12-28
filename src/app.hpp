@@ -31,6 +31,9 @@ inline constexpr Module modules[]={
     {"tunnel","Tunel 3D","Tunnel 3D","classic","boost"},
     {"aurora","Zorza polarna","Northern lights","plus",""},
     {"terrain","Lot nad górami","Terrain flight","plus",""},
+    {"eclipse","Czarna dziura","Black hole","plus",""},
+    {"reef","Meduza","Jellyfish","plus",""},
+    {"skyline","Noc nad miastem","Fireworks over the city","plus",""},
     {"telemetry","Device stats","Device stats","device",""},
     {"networkaddress","Adres sieciowy","Network address","device",""}
 };

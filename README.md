@@ -1,6 +1,8 @@
 # Clockpit+
 
-Zegar i 21 modułów na matrycę RGB 64×64. Silnik C++17 działa na Raspberry Pi Zero 2 W. Telefon służy jako pilot i podgląd na żywo. Panel WWW po polsku i angielsku działa bez usług zewnętrznych. Symulator uruchomisz też na komputerze z Linuksem.
+Zegar i 24 moduły na matrycę RGB 64×64. Silnik C++17 działa na Raspberry Pi Zero 2 W. Telefon służy jako pilot i podgląd na żywo. Panel WWW po polsku i angielsku działa bez usług zewnętrznych. Symulator uruchomisz też na komputerze z Linuksem.
+
+![Czarna dziura, Meduza i Noc nad miastem. Klatki z silnika C++.](docs/showcase.gif)
 
 <img src="docs/aurora-mobile.png" alt="Panel Clockpit+ na telefonie z podglądem zorzy polarnej" width="300">
 
@@ -13,7 +15,7 @@ Przeniosłem 18 modułów z [Clockpita dla Pico W](https://github.com/jotbek/clo
 | Czas i sieć | Zegar, Cykl dnia, Adres sieciowy |
 | Ruch i geometria | Tunel 3D, Pulsar 3D, Torus 3D, Spirala, Odbicia, Labirynt, Mandelbrot |
 | Światło i symulacje | Ognista plazma, Gra w życie, Cyfrowy deszcz, Kolorowy wir, Lawa, Kominek, Tęcza, Choinka |
-| Nowe animacje | Zorza polarna, Lot nad górami |
+| Nowe animacje | Zorza polarna, Lot nad górami, Czarna dziura, Meduza, Noc nad miastem |
 | Diagnostyka | Device stats |
 
 W galerii wybierzesz scenę lub zbudujesz pokaz. Możesz zmienić jasność, tempo i obrót, wstrzymać animację, włączyć zegar na tle sceny lub wywołać specjalny efekt w Tunelu i Pulsarze. Pixel Studio wyświetla tekst, rysunki, zdjęcia oraz animacje do czterech klatek. Po upływie ustawionego czasu wraca poprzednia scena.
