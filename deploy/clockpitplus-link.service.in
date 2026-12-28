@@ -1,0 +1,23 @@
+[Unit]
+Description=Clockpit+ local-only display relay
+After=network-online.target clockpitplus.service
+Wants=network-online.target
+PartOf=clockpitplus.service
+StartLimitIntervalSec=0
+
+[Service]
+User=clockpitplus-link
+Group=clockpitplus-link
+WorkingDirectory=/var/lib/clockpitplus-link
+ExecStart=/usr/bin/ssh -F /dev/null -NT -o ExitOnForwardFailure=yes -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -o ServerAliveInterval=20 -o ServerAliveCountMax=3 -o UserKnownHostsFile=/var/lib/clockpitplus-link/known_hosts -i /var/lib/clockpitplus-link/tunnel -R 127.0.0.1:8378:127.0.0.1:8080 @DESTINATION@
+Restart=always
+RestartSec=12
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

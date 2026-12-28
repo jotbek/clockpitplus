@@ -1,0 +1,272 @@
+#include "app.hpp"
+#include "hub75_frame.hpp"
+
+#include <cstdio>
+#include <set>
+#include <stdexcept>
+
+namespace cp {
+namespace {
+using namespace std::chrono;
+using namespace std::chrono_literals;
+
+void check(bool ok, const std::string& message) {
+    if (!ok) throw std::runtime_error(message);
+}
+
+std::uint32_t checksum(const Frame& f) {
+    std::uint32_t hash = 2166136261u;
+    for (auto v : f.data) hash = (hash ^ v)*16777619u;
+    return hash;
+}
+
+bool same(Color a, Color b) {
+    return a.r==b.r && a.g==b.g && a.b==b.b;
+}
+
+int lit(const Frame& f) {
+    int total = 0;
+    for (int i = 0; i < int(f.data.size()); i += 3)
+        total += (f.data[i] | f.data[i+1] | f.data[i+2]) != 0;
+    return total;
+}
+
+void collection() {
+    App app;
+    app.url = "http://192.0.2.1:8080";
+    Renderer renderer(app);
+    hub75::Encoder encoder;
+    hub75::Frame packed;
+    const auto t = Time::now();
+    std::set<std::string> ids;
+    std::set<std::uint32_t> scenes;
+    make_thumbs(app);
+    for (auto& m : modules) {
+        std::string id = m.id;
+        check(ids.insert(id).second, "duplicate module " + id);
+        check(app.thumbs.at(id).size()==64*64*3, id + " thumbnail length");
+        app.choose(id);
+        Frame first = renderer.render(t);
+        Frame last;
+        double us = 0;
+        for (int n = 1; n <= 6; ++n) {
+            auto start = Time::now();
+            last = renderer.render(t + n*40ms);
+            us += duration<double,std::micro>(Time::now()-start).count();
+            check(lit(last)>8, id + " rendered an empty frame");
+            encoder.encode(last.data, n, packed);
+            check(hub75::valid(packed) && packed.peak<=80 && packed.timestamp==n,
+                  id + " invalid panel output");
+        }
+        bool wallClock = id=="clock" || id=="daycycle";
+        if (!wallClock && id!="telemetry")
+            check(first.data!=last.data, id + " did not move");
+        if (!wallClock) {
+            app.choose(id);
+            check(renderer.render(t).data==first.data, id + " failed to restart");
+        }
+        auto sum = checksum(last);
+        check(scenes.insert(sum).second, id + " duplicates another scene");
+        std::printf("%-16s %4d lit   %08x   %8.1f us/frame\n",
+                    m.id, lit(last), unsigned(sum), us/6);
+    }
+}
+
+void flights() {
+    App app;
+    Renderer renderer(app);
+    auto t = Time::now();
+    // FNV-1a of the original Python Tunnel(64,64) column-major RGB buffers.
+    // Cover all four materials, period wrap and the complete boost timeline.
+    app.choose("tunnel");
+    const std::pair<int, std::uint32_t> frames[] = {
+        {0,0xf415d573u}, {10000,0xc0d09452u}, {16700,0xe919497fu},
+        {25000,0xfb5920d7u}, {32000,0xf415d573u}
+    };
+    for (auto [ms, expected] : frames)
+        check(checksum(renderer.render(t+milliseconds(ms)))==expected,
+              "tunnel reference at " + std::to_string(ms) + " ms");
+    ++app.trigger;
+    check(checksum(renderer.render(t+32s))==frames[0].second, "boost start pose");
+    check(checksum(renderer.render(t+34s))==0x17b59d01u, "boost midpoint");
+    check(checksum(renderer.render(t+36s))==0x484790d4u, "boost rejoin");
+
+    app.choose("pulsar");
+    renderer.render(t);
+    Frame pose = renderer.render(t+2100ms);
+    ++app.trigger;
+    check(renderer.render(t+2100ms).data==pose.data, "portal start pose");
+    Frame portal = renderer.render(t+5100ms);
+    check(renderer.render(t+21100ms).data==portal.data, "portal period");
+    app.choose("pulsar");
+    renderer.render(t);
+    check(renderer.render(t+5100ms).data!=portal.data, "manual portal activation");
+}
+
+void controls() {
+    App app;
+    Renderer renderer(app);
+    auto t = Time::now();
+    app.choose("rainbow");
+    Frame base = renderer.render(t);
+    check(checksum(base)==0xc63e7d11u, "rainbow reference");
+    auto bytes = rgb_bytes(base);
+    check(bytes.size()==base.data.size(), "preview length");
+    app.settings.paused = true;
+    check(renderer.render(t+2s).data==base.data, "pause");
+    for (int rotation : {90,180,270}) {
+        app.settings.rotation = rotation;
+        Frame out = renderer.render(t+2s);
+        for (int x = 0; x < 64; ++x) for (int y = 0; y < 64; ++y) {
+            int u = x, v = y;
+            for (int angle = 0; angle < rotation; angle += 90) {
+                int old = u;
+                u = 63-v;
+                v = old;
+            }
+            auto c = base.get(x,y);
+            int offset = 3*(64*y+x);
+            auto raw = reinterpret_cast<const unsigned char*>(bytes.data()+offset);
+            if (!same(out.get(u,v),c) || !same(Color(raw[0],raw[1],raw[2]),c))
+                throw std::runtime_error("rotation or preview RGB layout");
+        }
+    }
+    app.settings.rotation = 0;
+    app.settings.brightness = 85;
+    Frame dim = renderer.render(t+3s);
+    check(app.preview.data==base.data, "preview before brightness control");
+    for (std::size_t i = 0; i < dim.data.size(); ++i)
+        if (dim.data[i]!=(base.data[i]+1)/3) throw std::runtime_error("brightness");
+    app.settings.brightness = 255;
+    app.settings.power = false;
+    check(lit(renderer.render(t+4s))==0, "power off");
+    app.settings.power = true;
+    app.settings.paused = false;
+    app.settings.speed = 2;
+    renderer.render(t+4100ms);
+    check(renderer.elapsed==200, "resume and playback speed");
+    app.settings.overlay = true;
+    Frame clock = renderer.render(t+4100ms);
+    check(same(clock.get(31,28),Color(49,255,158)) && same(clock.get(6,22),{}),
+          "central clock and contrast margin");
+    for (const char* id : {"spiral", "pulsar", "tunnel"}) {
+        app.choose(id);
+        Frame corners = renderer.render(t);
+        int hours = 0, minutes = 0;
+        for (int x = 0; x < 18; ++x) for (int y = 0; y < 14; ++y) {
+            hours += same(corners.get(x,y),Color(105,220,255));
+            minutes += same(corners.get(46+x,50+y),Color(255,172,46));
+        }
+        check(hours >= 20 && minutes >= 20, std::string(id) + " corner clock");
+    }
+    app.settings.playlist = {"aurora","terrain"};
+    app.settings.slideshow = 8;
+    app.choose("terrain");
+    app.next_slide = t + 8s;
+    renderer.render(t+7999ms);
+    check(app.settings.id=="terrain", "early slide");
+    renderer.render(t+8s);
+    check(app.settings.id=="aurora", "playlist wrap");
+}
+
+void studio() {
+    App app;
+    Renderer renderer(app);
+    auto t = Time::now();
+    app.choose("spiral");
+    renderer.render(t);
+    Frame before = renderer.render(t+1s);
+    auto clip = std::make_shared<Clip>();
+    clip->start = t+1s;
+    clip->duration = 1;
+    clip->delay_ms = 200;
+    clip->frames.resize(2);
+    clip->frames[0].set(1,2,{29,43,98});
+    clip->frames[1].set(62,61,{212,44,12});
+    app.clip = clip;
+    for (int ms : {0,199,200,399,400,999}) {
+        auto frame = renderer.render(clip->start+milliseconds(ms));
+        check(frame.data==clip->frames[ms/200%2].data, "studio frame timing");
+    }
+    check(renderer.render(t+2s).data==before.data && !app.clip, "studio timeout and restore");
+    auto message = std::make_shared<Clip>();
+    message->start = t+2s;
+    message->duration = 1;
+    message->text = "ŁÓDŹ";
+    app.clip = message;
+    check(lit(renderer.render(t+2s))>100, "studio UTF-8 message");
+    check(renderer.render(t+3s).data==before.data && !app.clip, "message timeout");
+}
+
+void telemetry() {
+    App app;
+    Renderer renderer(app);
+    auto t = Time::now();
+    app.choose("telemetry");
+    std::set<std::uint32_t> pages;
+    for (int page = 0; page < 9; ++page) {
+        auto frame = renderer.render(t+page*4s);
+        check(pages.insert(checksum(frame)).second, "telemetry page cycle");
+        if (page && page!=7) {
+            int pixels = 0;
+            for (int y = 16; y < 30; ++y)
+                for (int x = 0; x < 64; ++x) pixels += frame.get(x,y).r>0;
+            check(pixels==40, "unavailable telemetry should show two dashes");
+        }
+    }
+    app.metrics.temp_c = 52.3;
+    auto cpu = renderer.render(t+40s);
+    check(!pages.count(checksum(cpu)), "CPU temperature update");
+}
+
+void panel() {
+    hub75::Encoder encoder;
+    hub75::Frame packed;
+    Frame source;
+    encoder.encode(source.data,0,packed);
+    check(hub75::valid(packed) && !packed.pulses, "black frame");
+    source.clear(Color(255,255,255));
+    encoder.encode(source.data,1,packed);
+    check(hub75::valid(packed) && packed.peak==80, "full-white peak channel limit");
+    for (const auto& plane : packed.rows) for (const auto& row : plane)
+        check(row.count==384 && row.parts()==5, "white frame must preserve all channels");
+
+    source.clear();
+    source.set(13,5,{255,0,0});
+    source.set(13,37,{0,0,255});
+    encoder.encode(source.data,2,packed);
+    auto channels = hub75::bit(hub75::lines[0]) | hub75::bit(hub75::lines[5]);
+    for (const auto& plane : packed.rows)
+        check(plane[5].mask[0][13]==channels, "upper/lower half RGB mapping");
+    source.clear();
+    source.set(8,6,{137,137,137});
+    unsigned sum = 0;
+    for (int n = 0; n < 256; ++n) {
+        encoder.encode(source.data,n,packed);
+        for (int p = 0; p < hub75::PLANES; ++p) {
+            auto mask = packed.rows[p][6].mask[0][8];
+            check(!mask || __builtin_popcount(mask)==3, "neutral grey dither");
+            if (mask) sum += 1u << p;
+        }
+    }
+    check(sum==encoder.curve[137], "dither energy over 256 scans");
+}
+} // namespace
+
+int self_test() {
+    try {
+        collection();
+        flights();
+        controls();
+        studio();
+        telemetry();
+        panel();
+        std::printf("PASS  %zu scenes, controls, studio, telemetry and HUB75 encoder\n",
+                    std::size(modules));
+        return 0;
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "FAIL  %s\n", e.what());
+        return 1;
+    }
+}
+} // namespace cp

@@ -1,0 +1,284 @@
+#include "app.hpp"
+#include <httplib.h>
+#include <nlohmann/json.hpp>
+#include <openssl/crypto.h>
+#include <fstream>
+#include <thread>
+#include <sys/stat.h>
+
+namespace cp {
+namespace {
+using J=nlohmann::json;
+using Req=httplib::Request;
+using Res=httplib::Response;
+using namespace std::chrono;
+std::string read_file(const std::string& path){
+    std::ifstream in(path,std::ios::binary);
+    if(!in)throw std::runtime_error("Cannot open "+path);
+    return {std::istreambuf_iterator<char>(in),{}};
+}
+void check(bool valid) {if(!valid)throw std::invalid_argument("Invalid field");}
+void keys(const J& j, std::initializer_list<std::string_view> allowed) {
+    check(j.is_object() && !j.empty());
+    for(auto it=j.begin();it!=j.end();++it)
+        check(std::find(allowed.begin(),allowed.end(),it.key())!=allowed.end());
+}
+int integer(const J& j,int lo,int hi){
+    check(j.is_number_integer() && j>=lo && j<=hi);return j.get<int>();
+}
+J parse(const std::string &body){
+    auto j=J::parse(body,[](int depth,J::parse_event_t, J&){check(depth<6);return true;});
+    check(j.is_object());return j;
+}
+J configuration(const Settings&s){
+    return {{"id",s.id},{"speed",s.speed},{"overlay",s.overlay},{"brightness",s.brightness},
+            {"paused",s.paused},{"power",s.power},{"rotation",s.rotation},
+            {"slideshow",s.slideshow},{"playlist",s.playlist}};
+}
+struct PlaybackChange {
+    Settings settings;
+    bool select,stop_clip,pulse,reschedule;
+
+    void publish(App& a) {
+        if(select)a.choose(settings.id);
+        a.settings=std::move(settings);
+        if(stop_clip)a.clip.reset();
+        if(pulse)++a.trigger;
+        if(reschedule)a.plan();
+    }
+};
+PlaybackChange prepare(Settings s,const J& j) {
+    keys(j,{"id","brightness","speed","overlay","power","paused","rotation",
+            "slideshow","playlist","action"});
+    if(j.contains("id")){
+        s.id=j.at("id").get<std::string>();check(known(s.id));
+        s.power=true;s.paused=false;
+    }
+    if(j.contains("brightness"))s.brightness=integer(j.at("brightness"),0,255);
+    if(j.contains("speed")){
+        s.speed=j.at("speed").get<double>();
+        check(j.at("speed").is_number() && s.speed>=.25 && s.speed<=3.);
+    }
+    if(j.contains("overlay"))s.overlay=j.at("overlay").get<bool>();
+    if(j.contains("paused"))s.paused=j.at("paused").get<bool>();
+    if(j.contains("power"))s.power=j.at("power").get<bool>();
+    if(j.contains("rotation")){
+        s.rotation=integer(j.at("rotation"),0,270);check(s.rotation%90==0);
+    }
+    if(j.contains("slideshow")){
+        s.slideshow=integer(j.at("slideshow"),0,3600);check(!s.slideshow||s.slideshow>=5);
+    }
+    if(j.contains("playlist")){
+        const auto& ids=j.at("playlist");
+        check(ids.is_array() && ids.size()<=std::size(modules));
+        s.playlist.clear();
+        for(const auto& item:ids){
+            auto id=item.get<std::string>();check(known(id));
+            check(std::find(s.playlist.begin(),s.playlist.end(),id)==s.playlist.end());
+            s.playlist.push_back(id);
+        }
+    }
+    const std::string action=j.value("action","");
+    check(action.empty() || action=="next" || action=="prev" || action=="restart" ||
+          action=="stop_studio" || (action=="portal" && s.id=="pulsar") ||
+          (action=="boost" && s.id=="tunnel"));
+    const bool step=action=="next" || action=="prev";
+    if(step){
+        // Manual navigation uses the full catalogue, including device pages.
+        const auto it=std::find_if(std::begin(modules),std::end(modules),
+                                  [&](const Module& m){return s.id==m.id;});
+        const int n=int(std::size(modules)), index=int(it-std::begin(modules));
+        s.id=modules[(index+n+(action=="prev"?-1:1))%n].id;
+    }
+    if(step || action=="restart"){s.power=true;s.paused=false;}
+    const bool select=j.contains("id") || step || action=="restart";
+    const bool reschedule=select || action=="stop_studio" || j.contains("slideshow") ||
+                          j.contains("playlist") || j.contains("paused") || j.contains("power");
+    return {std::move(s),select,action=="stop_studio",action=="portal" || action=="boost",reschedule};
+}
+unsigned hex(char c){
+    if(c>='0'&&c<='9')return c-'0';
+    if(c>='A'&&c<='F')return c-'A'+10;
+    if(c>='a'&&c<='f')return c-'a'+10;
+    throw std::invalid_argument("Invalid RGB");
+}
+Color color(const char *p){
+    auto byte=[](const char *q){return hex(q[0])*16+hex(q[1]);};
+    return Color(byte(p),byte(p+2),byte(p+4));
+}
+std::shared_ptr<Clip> studio(const J& j){
+    keys(j,{"frames","text","color","duration","delay_ms"});
+    auto clip=std::make_shared<Clip>();
+    clip->duration=integer(j.at("duration"),5,600);
+    check(j.contains("frames")!=j.contains("text"));
+    if(j.contains("frames")){
+        const auto &frames=j.at("frames");
+        check(frames.is_array() && !frames.empty() && frames.size()<=4);
+        clip->delay_ms=integer(j.at("delay_ms"),100,3000);
+        for(auto &item:frames){
+            const auto &s=item.get_ref<const std::string&>();check(s.size()==64*64*6);
+            Frame f;
+            for(int y=0;y<64;++y)for(int x=0;x<64;++x)
+                f.set(x,y,color(s.data()+6*(y*64+x)));
+            clip->frames.push_back(f);
+        }
+    }else{
+        clip->text=j.at("text").get<std::string>();
+        auto chars=std::count_if(clip->text.begin(),clip->text.end(),[](unsigned char c){return (c&192)!=128;});
+        check(chars>0 && chars<=96);
+        auto s=j.value("color","#ffffff");
+        if(s.size()==7 && s.front()=='#')s.erase(0,1);
+        check(s.size()==6);clip->color=color(s.data());
+    }
+    return clip;
+}
+J state(App&a,bool proxy) {
+    std::unique_lock<std::mutex> g(a.guard);
+    auto cfg=a.settings;
+    auto m=a.metrics;
+    auto s=a.stats;
+    const int left=a.clip?a.clip->remaining(Time::now()):0;
+    g.unlock();
+    char now[16]={};
+    auto t=std::time(nullptr);std::tm local{};
+    localtime_r(&t,&local);std::strftime(now,sizeof(now),"%H:%M:%S",&local);
+    J out=configuration(cfg);
+    out["classic_url"]=proxy?"/":"";
+    out["proxy"]=proxy;
+    out["studio_remaining"]=left;
+    out["modules"]=J::array();
+    for(auto& d:modules)out["modules"].push_back({{"id",d.id},{"pl",d.pl},{"en",d.en},
+                                                   {"group",d.group},{"action",d.action}});
+    out["stats"]={{"fps",s.fps},{"scan_hz",a.simulate?J(nullptr):J(s.scan_hz)},
+        {"render_ms",s.render_ms},{"cpu_pct",m.cpu_pct},{"cpu_mhz",m.cpu_mhz},
+        {"temp_c",m.temp_c},{"ram_used_mb",m.ram_used_mb},{"ram_total_mb",m.ram_total_mb},
+        {"disk_used_gb",m.disk_used_gb},{"disk_total_gb",m.disk_total_gb},{"uptime_s",m.uptime_s},
+        {"wifi_dbm",m.wifi_dbm},{"core_v",m.core_v},{"input_v",nullptr},
+        {"throttled",m.throttled},{"ip",m.ip},{"hostname",m.hostname},{"model",m.model},
+        {"os",m.os},{"time",now},{"voltage_source",m.voltage_source},
+        {"peak_channels",s.peak_channels},{"frames",s.frames},{"skipped",s.skipped},
+        {"rx_kbps",m.rx_kbps},{"tx_kbps",m.tx_kbps},{"load1",m.load1},
+        {"process_mb",m.process_mb},{"ntp",m.ntp},{"driver",a.simulate?"Simulator":"HUB75E · Direct GPIO"}};
+    return out;
+}
+bool apply_settings(App& a,const J& j,const std::string& file){
+    const std::string next=file+".tmp";
+    for(;;){
+        std::unique_lock<std::mutex> g(a.guard);
+        const unsigned generation=a.generation;
+        Settings previous=a.settings;
+        g.unlock();
+        auto change=prepare(previous,j);
+        auto cfg=configuration(change.settings);
+        const bool persist=!file.empty() && configuration(previous)!=cfg;
+        if(persist){
+            std::ofstream out(next,std::ios::trunc);
+            out<<cfg.dump()<<'\n';out.close();
+            if(!out)return false;
+        }
+        g.lock();
+        // The slideshow can advance while writing. Rebase before committing.
+        if(a.generation!=generation)continue;
+        if(persist && std::rename(next.c_str(),file.c_str())!=0)return false;
+        change.publish(a);
+        return true;
+    }
+}
+void json(Res& r,const J& j) {
+    r.set_content(j.dump(-1,' ',false,J::error_handler_t::replace),"application/json; charset=utf-8");
+}
+}
+
+void load_settings(App& app,const std::string& path) {
+    if(path.empty() || !std::ifstream(path))return;
+    try {prepare(app.settings,parse(read_file(path))).publish(app);}
+    catch(const std::exception&){std::fprintf(stderr,"Invalid configuration. Using defaults.\n");}
+}
+void serve(App& a,int port,const std::string& state_file) {
+    const auto token_path=std::getenv("CLOCKPIT_TOKEN_FILE");
+    const auto origin_env=std::getenv("CLOCKPIT_ORIGIN");
+    const std::string origin=origin_env?origin_env:"";
+    std::string token;
+    if(token_path)std::getline(std::ifstream(token_path),token);
+    const bool proxy=token.size()>=40 && origin.compare(0,8,"https://")==0;
+    if((!a.simulate || token_path || origin_env) && !proxy)
+        throw std::runtime_error("Configure CLOCKPIT_TOKEN_FILE and CLOCKPIT_ORIGIN");
+    httplib::Server server;
+    server.new_task_queue=[](){return new httplib::ThreadPool(3);};
+    server.set_payload_max_length(112*1024);
+    server.set_read_timeout(6,0);server.set_write_timeout(6,0);
+    server.set_default_headers({{"Cache-Control","no-store"},{"X-Content-Type-Options","nosniff"},
+        {"X-Frame-Options","DENY"},{"Referrer-Policy","no-referrer"},
+        {"Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}});
+    server.set_pre_routing_handler([&](const Req& q,Res& r){
+        using Result=httplib::Server::HandlerResponse;
+        const std::string host=q.get_header_value("Host"),from=q.get_header_value("Origin");
+        bool allowed=false;
+        if(proxy){
+            const std::string key=q.get_header_value("X-Clockpit-Plus-Key");
+            allowed=key.size()==token.size() && CRYPTO_memcmp(key.data(),token.data(),token.size())==0 &&
+                (from.empty() || from==origin);
+        }else{
+            const std::string suffix=":"+std::to_string(port);
+            allowed=(host=="127.0.0.1"+suffix || host=="localhost"+suffix) &&
+                (from.empty() || from=="http://"+host);
+        }
+        if(!allowed){r.status=403;return Result::Handled;}
+        if(q.method=="POST" && (from.empty() || q.get_header_value("Content-Type").find("application/json")!=0)){
+            r.status=403;return Result::Handled;
+        }
+        if(q.method!="GET" && q.method!="POST"){r.status=405;return Result::Handled;}
+        return Result::Unhandled;
+    });
+    for(const std::string file:{"index.html","app.css","app.js","studio.js"}) {
+        const std::string mime=file=="index.html"?"text/html":file=="app.css"?"text/css":"application/javascript";
+        const auto body=read_file("web/"+file);
+        server.Get(file=="index.html"?"/":"/"+file,[body,mime](const Req&,Res& r){
+            r.set_content(body,mime+"; charset=utf-8");
+        });
+    }
+    auto reply=[&](Res&r){json(r,state(a,proxy));};
+    server.Get("/api/state",[&](const Req&,Res&r){reply(r);});
+    server.Get("/api/frame",[&](const Req&,Res&r){
+        Frame frame;{std::lock_guard<std::mutex> g(a.guard);frame=a.preview;}
+        r.set_content(rgb_bytes(frame),"application/octet-stream");
+    });
+    server.Get("/api/thumb/([a-z0-9]+)",[&](const Req&q,Res&r){
+        auto it=a.thumbs.find(q.matches[1].str());
+        if(it==a.thumbs.end()){r.status=404;return;}
+        r.set_content(it->second,"application/octet-stream");
+    });
+    std::mutex writes;
+    server.Post("/api/set",[&](const Req&q,Res&r){
+        try {
+            auto j=parse(q.body);
+            std::lock_guard<std::mutex> serialize(writes);
+            if(!apply_settings(a,j,state_file)){
+                r.status=500;json(r,{{"error","Could not save settings"}});return;
+            }
+            reply(r);
+        }catch(const std::exception&){r.status=400;json(r,{{"error","Invalid settings"}});}
+    });
+    server.Post("/api/studio",[&](const Req&q,Res&r){
+        try{
+            auto clip=studio(parse(q.body));
+            std::lock_guard<std::mutex> serialize(writes);
+            {
+                std::lock_guard<std::mutex> g(a.guard);
+                clip->start=Time::now();a.clip=clip;a.settings.power=true;
+            }
+            reply(r);
+        }catch(const std::exception&){r.status=400;json(r,{{"error","Invalid studio clip"}});}
+    });
+    server.Post("/api/logout",[](const Req&,Res&r){r.status=204;});
+    if(!server.bind_to_port("127.0.0.1",port))throw std::runtime_error("Port already in use");
+    std::thread watch([&]{
+        while(!a.stop)std::this_thread::sleep_for(milliseconds(120));
+        server.stop();
+    });
+    const bool ok=server.listen_after_bind();
+    a.stop=true;
+    watch.join();
+    if(!ok)throw std::runtime_error("HTTP listener failed");
+}
+}

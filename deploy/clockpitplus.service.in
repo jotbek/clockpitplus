@@ -1,0 +1,30 @@
+[Unit]
+Description=Clockpit+ 64x64
+After=local-fs.target
+Conflicts=clockpit-tunnel.service
+StartLimitIntervalSec=90
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@ROOT@
+Environment=TZ=Europe/Warsaw
+EnvironmentFile=/etc/clockpitplus/panel.env
+StateDirectory=clockpitplus
+StateDirectoryMode=0700
+UMask=0077
+ExecStartPre=/bin/bash @ROOT@/tools/bonnet-init
+ExecStart=@ROOT@/build/clockpitplus --display --port 8080 --state /var/lib/clockpitplus/settings.json
+ExecStopPost=/usr/bin/pinctrl set 4 op dh
+TimeoutStopSec=6s
+Restart=on-failure
+RestartSec=4s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

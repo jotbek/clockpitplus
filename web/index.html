@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0e1014">
+  <title>Clockpit+</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff7848'/%3E%3Cpath d='M16 7v9l6 4' stroke='%23100e0d' stroke-width='4' fill='none'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="app.css">
+  <script defer src="app.js"></script>
+  <script defer src="studio.js"></script>
+</head>
+<body>
+<div id="devices" hidden>
+  <div class="shell row">
+    <span data-en="Device">Urządzenie</span>
+    <a id="classic"><i data-icon="arrow"></i>Clockpit <small>16×16</small></a>
+    <span aria-current="page"><i data-icon="check"></i>Clockpit+ <small>64×64</small></span>
+  </div>
+</div>
+<header>
+  <div class="shell row">
+    <button class="brand" id="brand" data-go="home">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="9" stroke="none" fill="currentColor"/>
+        <path stroke="#18110f" stroke-width="3.5" stroke-linecap="square" d="M16 8v8l6 4"/>
+        <path stroke="#18110f" stroke-width="2.5" d="M8 16h0m16-2h0M14 24h0"/>
+      </svg><span>Clockpit<b>+</b></span>
+    </button>
+    <nav>
+      <button data-go="home"><i data-icon="sliders"></i><span data-en="Control">Pulpit</span></button>
+      <button data-go="gallery"><i data-icon="grid"></i><span data-en="Gallery">Galeria</span></button>
+      <button data-go="studio"><i data-icon="wand"></i>Studio</button>
+      <button data-go="telemetry"><i data-icon="activity"></i><span data-en="Telemetry">Pomiary</span></button>
+      <button data-go="settings"><i data-icon="tools"></i><span data-en="Settings">Ustawienia</span></button>
+    </nav>
+    <div class="row end headTools">
+      <button id="connection" data-go="telemetry">
+        <span class="dot"></span><span id="connected"></span><b id="deviceTime">—</b>
+      </button>
+      <button class="iconBtn" id="search" data-icon="search" data-label="Szukaj /|Search /"></button>
+      <button id="language">EN</button>
+    </div>
+  </div>
+</header>
+<main class="shell">
+  <div id="lost" class="warning row" role="status" hidden>
+    <i data-icon="wifi"></i><span id="lostMessage"></span>
+    <button class="subtle end" id="retry" data-en="Retry">Ponów</button>
+  </div>
+  <div id="showBanner" class="row banner" hidden>
+    <i data-icon="wand"></i><b>Studio</b><span id="remaining"></span>
+    <button class="subtle end" id="stopStudio" data-device><i data-icon="stop"></i><span data-en="End now">Zakończ pokaz</span></button>
+  </div>
+  <section id="home" class="twoCol">
+    <div class="player card" id="player">
+      <div class="row playerbar">
+        <button id="feed"><span class="dot"></span><span id="feedLabel"></span></button>
+        <div class="row end tools">
+          <button class="iconBtn" id="depth" data-icon="cube" data-label="Widok 3D|3D view"></button>
+          <button class="iconBtn" id="snap" data-icon="camera" data-label="Zapisz PNG|Save PNG"></button>
+          <button class="iconBtn" id="expand" data-icon="expand" data-label="Powiększ|Expand"></button>
+          <button class="iconBtn" id="power" data-device data-icon="power" data-label="Włącz lub wyłącz ekran|Toggle screen"></button>
+        </div>
+      </div>
+      <div id="stage">
+        <div id="case"><canvas width="512" height="512" id="display" data-label="Podgląd matrycy 64 × 64|64 × 64 matrix preview"></canvas></div>
+        <span id="displayMessage"></span>
+      </div>
+      <div class="row track">
+        <div><h1 id="now">Clockpit+</h1><p id="subtitle">64 × 64 LED</p></div>
+        <button id="effect" class="tinted end" data-device hidden><i data-icon="bolt"></i><span></span></button>
+        <button class="iconBtn" id="saveScene" data-icon="scenes" data-label="Zapisz scenę|Save scene"></button>
+      </div>
+      <div class="transport row">
+        <button class="iconBtn" id="random" data-icon="shuffle" data-label="Losuj animację|Shuffle" data-device></button>
+        <button class="iconBtn" id="prev" data-icon="previous" data-label="Poprzednia|Previous" data-device></button>
+        <button id="pause" class="primary" data-device data-icon="pause" data-label="Wstrzymaj|Pause"></button>
+        <button class="iconBtn" id="next" data-icon="next" data-label="Następna|Next" data-device></button>
+        <button class="iconBtn" id="star" data-icon="star" data-label="Ulubione|Favorite"></button>
+      </div>
+      <div class="controls">
+        <div class="slider">
+          <label for="brightness"><i data-icon="sun"></i><span data-en="Brightness">Jasność</span></label>
+          <input type="range" min="0" max="255" value="0" id="brightness" data-device>
+          <button id="precise" data-device>—</button>
+        </div>
+        <div class="slider">
+          <label for="speed"><i data-icon="timer"></i><span data-en="Speed">Tempo</span></label>
+          <input type="range" min="0.25" max="3" step="0.05" value="1" id="speed" data-device>
+          <button id="normal" data-device data-label="Przywróć tempo 1×|Reset speed to 1×">1×</button>
+        </div>
+        <div class="row">
+          <button class="switch" id="overlay" data-device><i data-icon="clock"></i><span data-en="Clock overlay">Zegar na animacji</span></button>
+          <button class="iconBtn end" data-device id="restart" data-icon="rotate" data-label="Od początku|Restart animation"></button>
+        </div>
+      </div>
+    </div>
+    <div id="gallery">
+      <div class="row galleryHead">
+        <h1 data-en="Animations">Animacje</h1><span class="count" id="count"></span>
+        <button id="playlist" class="subtle end"><i data-icon="layers"></i><span data-en="Slideshow">Pokaz</span></button>
+      </div>
+      <div class="row filters">
+        <button data-filter="all" data-en="All">Wszystkie</button>
+        <button data-filter="plus">Clockpit+</button>
+        <button data-filter="star"><i data-icon="star"></i><span data-en="Favorites">Ulubione</span></button>
+        <button data-filter="saved"><i data-icon="scenes"></i><span data-en="Scenes">Sceny</span></button>
+      </div>
+      <div id="slideInfo" class="row banner" hidden>
+        <i data-icon="layers"></i><span></span>
+        <button class="subtle end" id="stopSlides" data-device><i data-icon="stop"></i>Stop</button>
+      </div>
+      <div id="tiles"></div>
+      <p class="empty" id="galleryTip" hidden></p>
+      <button id="addScene" class="subtle" hidden><i data-icon="plus"></i><span data-en="Save current scene">Zapisz bieżącą scenę</span></button>
+      <div id="quickMetrics" class="row"></div>
+    </div>
+    <div id="mini" class="row" hidden>
+      <button data-go="home"><canvas id="miniFrame" width="64" height="64"></canvas><span></span></button>
+      <button class="iconBtn end" data-icon="previous" data-label="Poprzednia|Previous" data-click="prev" data-device></button>
+      <button class="iconBtn" id="miniPause" data-icon="pause" data-click="pause" data-device></button>
+      <button class="iconBtn" data-icon="next" data-label="Następna|Next" data-click="next" data-device></button>
+    </div>
+  </section>
+
+  <section id="telemetry" hidden>
+    <div class="pageHead row">
+      <h1 data-en="Telemetry">Pomiary</h1>
+      <button id="exportStats" class="subtle end"><i data-icon="download"></i>CSV</button>
+    </div>
+    <p id="sampling"></p>
+    <div id="metrics"></div>
+    <div class="detailsGrid" id="diagnostics"></div>
+  </section>
+
+  <section id="settings" hidden>
+    <h1 data-en="Settings">Ustawienia</h1>
+    <div class="detailsGrid">
+      <article class="card">
+        <h2><i data-icon="matrix"></i><span data-en="LED matrix">Matryca LED</span></h2>
+        <div class="setting"><label for="rotation" data-en="Rotation">Obrót obrazu</label>
+          <select id="rotation" data-device><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select>
+        </div>
+        <div class="setting"><label for="feedMode" data-en="Preview">Podgląd</label>
+          <select id="feedMode"><option value="live" data-en="Live">Na żywo</option><option value="eco">Eco</option><option value="off" data-en="Off">Wyłączony</option></select>
+        </div>
+        <p data-en="Eco fetches one frame every two seconds. With preview off, controls and measurements stay available.">W trybie Eco podgląd odświeża się co dwie sekundy. Po wyłączeniu podglądu nadal możesz sterować matrycą i sprawdzać pomiary.</p>
+      </article>
+      <article class="card">
+        <h2><i data-icon="sliders"></i><span data-en="Interface">Interfejs</span></h2>
+        <div class="setting"><label for="lang" data-en="Language">Język</label><select id="lang"><option value="pl">Polski</option><option value="en">English</option></select></div>
+        <div class="setting"><label for="theme" data-en="Theme">Motyw</label><select id="theme"><option value="dark" data-en="Dark">Ciemny</option><option value="light" data-en="Light">Jasny</option></select></div>
+        <p data-en="Swipe across the preview to change animations. In 3D, drag the enclosure to rotate it. Press / to search.">Przesuń palcem po podglądzie, aby zmienić animację. W widoku 3D przeciągnij obudowę, aby ją obrócić. Skrót / otwiera wyszukiwarkę.</p>
+      </article>
+      <article class="card">
+        <h2><i data-icon="folder"></i><span data-en="Configuration">Konfiguracja</span></h2>
+        <p data-en="Back up playback, rotation, playlist, scenes and favorites. Review changes before applying a backup. Studio projects stay in this browser.">Kopia zawiera ustawienia odtwarzania, obrót, listę pokazu, sceny i ulubione. Przed wczytaniem zobaczysz podsumowanie. Projekty Studia zostają w tej przeglądarce.</p>
+        <div class="row wrap">
+          <button class="subtle" id="backup"><i data-icon="download"></i><span data-en="Export">Eksportuj</span></button>
+          <button class="subtle" id="restore"><i data-icon="upload"></i><span data-en="Import">Importuj</span></button>
+          <input type="file" id="configFile" accept=".json,application/json" hidden>
+        </div>
+      </article>
+      <article class="card">
+        <h2><i data-icon="lock"></i><span data-en="Session">Sesja</span></h2>
+        <p id="origin"></p>
+        <button class="subtle" id="logout"><i data-icon="logout"></i><span data-en="Sign out">Wyloguj</span></button>
+      </article>
+    </div>
+  </section>
+
+
+  <section id="studio" hidden>
+    <div class="pageHead row">
+      <h1>Pixel Studio</h1>
+      <button class="subtle end" id="projects"><i data-icon="folder"></i><span data-en="Designs">Projekty</span></button>
+    </div>
+    <div class="twoCol">
+      <div class="card editor">
+        <div class="row">
+          <div class="row filters">
+            <button id="pixelsMode" data-en="Pixels">Piksele</button>
+            <button id="textMode" data-en="Text">Tekst</button>
+          </div>
+          <button class="iconBtn end" id="playArt" data-icon="play" data-label="Odtwórz|Play"></button>
+        </div>
+        <div id="canvasBox">
+          <canvas width="64" height="64" id="drawing" tabindex="0" data-label="Edytor pikseli. Strzałki i spacja|Pixel editor. Arrow keys and space"></canvas>
+          <span id="cursor" hidden></span>
+        </div>
+        <div id="drawingTools">
+          <div class="row instruments">
+            <button data-tool="pen" class="iconBtn" data-icon="pen" data-label="Ołówek|Pencil"></button>
+            <button data-tool="erase" class="iconBtn" data-icon="erase" data-label="Gumka|Eraser"></button>
+            <button data-tool="bucket" class="iconBtn" data-icon="bucket" data-label="Wypełnij|Flood fill"></button>
+            <button data-tool="drop" class="iconBtn" data-icon="drop" data-label="Pobierz kolor|Pick color"></button>
+            <button id="mirror" class="iconBtn" data-icon="mirror" data-label="Odbicie lustrzane|Mirror"></button>
+            <button id="undo" class="iconBtn" data-icon="undo" data-label="Cofnij|Undo"></button>
+            <button id="redo" class="iconBtn" data-icon="redo" data-label="Ponów|Redo"></button>
+          </div>
+          <div class="row">
+            <label for="brush" data-en="Brush">Pędzel</label>
+            <select id="brush"><option value="1">1 px</option><option value="3">3 px</option><option value="5">5 px</option><option value="9">9 px</option></select>
+            <button id="grid" class="switch end" data-en="Grid">Siatka</button>
+          </div>
+        </div>
+      </div>
+      <div class="stack">
+        <article class="card">
+          <div id="pixelControls" class="stack">
+            <div class="row wrap">
+              <button id="newDesign" class="subtle"><i data-icon="plus"></i><span data-en="New">Nowy</span></button>
+              <button id="fromClock" class="subtle" data-device><i data-icon="matrix"></i><span data-en="From clock">Z matrycy</span></button>
+              <button id="fromFile" class="subtle"><i data-icon="image"></i><span data-en="Image / GIF">Obraz / GIF</span></button>
+              <input type="file" id="artFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+            </div>
+            <p data-en="Images are cropped to a square on this device. A GIF can supply up to four frames.">Obraz przycinamy do kwadratu na tym urządzeniu. Z pliku GIF wczytamy do czterech klatek.</p>
+            <div class="row">
+              <h2 data-en="Frames">Klatki</h2><span class="count" id="frameCount"></span>
+              <button class="iconBtn end" id="duplicate" data-icon="duplicate" data-label="Duplikuj klatkę|Duplicate frame"></button>
+              <button class="iconBtn" id="clear" data-icon="erase" data-label="Wyczyść klatkę|Clear frame"></button>
+              <button class="iconBtn" id="delete" data-icon="trash" data-label="Usuń klatkę|Delete frame"></button>
+            </div>
+            <div class="row" id="frames"></div>
+            <div class="slider">
+              <label for="delay" data-en="Frame time">Klatka</label>
+              <input type="range" id="delay" min="100" max="3000" step="10" value="350">
+              <output for="delay"></output>
+            </div>
+          </div>
+          <div id="textControls" hidden>
+            <label for="message"><span data-en="Message">Wiadomość</span> <small id="textLength"></small></label>
+            <input id="message" maxlength="96" value="CZEŚĆ ♥" autocomplete="off">
+            <p id="textNote"></p>
+          </div>
+          <div class="row"><label for="ink" data-en="Color">Kolor</label><input type="color" id="ink" value="#ff7848"><div id="swatches"></div></div>
+        </article>
+        <article class="card">
+          <div class="slider">
+            <label for="duration" data-en="Duration">Czas pokazu</label>
+            <input id="duration" type="range" min="5" max="600" step="5" value="30">
+            <output for="duration"></output>
+          </div>
+          <p data-en="When the timer ends, the clock returns to the previous animation. Save designs locally to edit them later.">Po pokazie matryca wróci do poprzedniej animacji. Zapisane projekty możesz edytować w tej przeglądarce.</p>
+          <div class="row wrap">
+            <button class="primary" id="sendArt" data-device><i data-icon="send"></i><span data-en="Show on clock">Pokaż na matrycy</span></button>
+            <button class="subtle" id="saveDesign"><i data-icon="save"></i><span data-en="Save">Zapisz</span></button>
+            <button class="subtle" id="gif"><i data-icon="download"></i>GIF</button>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+</main>
+<dialog id="modal" aria-labelledby="modalHeading">
+  <div class="row">
+    <h2 id="modalHeading"></h2>
+    <button class="iconBtn end" id="close" data-icon="close" data-label="Zamknij|Close"></button>
+  </div>
+  <div id="content"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

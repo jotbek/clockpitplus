@@ -1,0 +1,20 @@
+#!/bin/bash
+# For a Pi Zero 2 W dedicated to one Adafruit RGB Matrix Bonnet.
+set -euo pipefail
+grep -aq 'Raspberry Pi Zero 2 W' /proc/device-tree/model
+if pgrep -x 'demo|rgb_probe|blue_test|direct_hub75|clock_test|bonnet_compare|clockpit64|red_green_test|rgb_compare|panel_probe|clockpitplus' >/dev/null; then
+    echo 'Stop other panel programs before starting Clockpit+.' >&2
+    exit 1
+fi
+pins=5,6,12,13,16,17,20,21,22,23,24,26,27
+info=$(gpioinfo -c gpiochip0 4 18 ${pins//,/ })
+if grep -q 'consumer=' <<<"$info"; then echo 'GPIO line already claimed' >&2; exit 1; fi
+# Some Bonnets have GPIO4 and GPIO18 bridged. GPIO18 stays an input.
+pinctrl get 18 | grep -Eq ':[[:space:]]+ip '
+state=$(pinctrl get "4,$pins")
+if grep -Evq ':[[:space:]]+(ip|op) ' <<<"$state"; then
+    echo 'GPIO alternate function active' >&2
+    exit 1
+fi
+pinctrl set 4 op dh
+pinctrl set "$pins" op dl

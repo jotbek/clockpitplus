@@ -1,0 +1,28 @@
+CXX ?= g++
+CPPFLAGS += -Isrc $(shell pkg-config --cflags cpp-httplib)
+CXXFLAGS ?= -O3 -march=native
+CXXFLAGS += -ffp-contract=off -std=c++17 -Wall -Wextra -Wpedantic -pthread -MMD -MP
+LDLIBS += $(shell pkg-config --libs cpp-httplib) -lcrypto -pthread
+objects = $(addprefix build/,effects.o motion.o showcase.o metrics.o renderer.o panel.o http.o main.o tests.o)
+
+.PHONY: all test simulate
+all: build/clockpitplus
+build/clockpitplus: $(objects)
+	$(CXX) $^ $(LDLIBS) -o $@.new
+	mv -f $@.new $@
+build/http.o: CXXFLAGS += -O1 -g0
+ifeq ($(shell uname -m),armv7l)
+build/http.o: CXXFLAGS += --param ggc-min-expand=12 --param ggc-min-heapsize=16384 -Wno-psabi
+endif
+build/%.o: src/%.cpp
+	@mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+build/tests.o: tests/tests.cpp
+	@mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+test: all
+	./build/clockpitplus --test
+	python3 tests/api.py
+simulate: all
+	./build/clockpitplus --simulate
+-include $(objects:.o=.d)

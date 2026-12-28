@@ -1,0 +1,245 @@
+"""Exercise two local Clockpit+ simulator sessions without touching GPIO."""
+
+import http.client
+import json
+import os
+import secrets
+import socket
+import subprocess
+import tempfile
+import time
+import unittest
+from contextlib import contextmanager
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+HOST = "127.0.0.1"
+PROXY_ORIGIN = "https://clockpit.invalid"  # Header only, never contacted.
+KEY = "X-Clockpit-Plus-Key"
+BLACK = bytes(64 * 64 * 3)
+
+
+class SimulatorAPI(unittest.TestCase):
+    @contextmanager
+    def simulator(self, directory, proxy=False):
+        with socket.socket() as sock:
+            sock.bind((HOST, 0))
+            self.port = sock.getsockname()[1]
+        self.origin = f"http://{HOST}:{self.port}"
+        self.headers = {}
+        self.settings = directory / "settings.json"
+        env = os.environ.copy()
+        env.pop("CLOCKPIT_TOKEN_FILE", None)
+        env.pop("CLOCKPIT_ORIGIN", None)
+        if proxy:
+            self.origin = PROXY_ORIGIN
+            token = directory / "token"
+            self.headers[KEY] = secrets.token_hex(32)
+            token.write_text(self.headers[KEY] + "\n", encoding="ascii")
+            env.update(CLOCKPIT_TOKEN_FILE=str(token), CLOCKPIT_ORIGIN=self.origin)
+        cmd = ["./build/clockpitplus", "--simulate", "--port", str(self.port),
+               "--state", str(self.settings)]
+        process = subprocess.Popen(cmd, cwd=ROOT, env=env)
+        try:
+            deadline = time.monotonic() + 20
+            while True:
+                if process.poll() is not None:
+                    self.fail(f"Simulator exited during startup ({process.returncode})")
+                try:
+                    self.state()
+                    break
+                except ConnectionRefusedError:
+                    if time.monotonic() >= deadline:
+                        self.fail("Simulator did not become ready")
+                    time.sleep(.05)
+            yield
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=8)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+                    self.fail("Simulator did not stop on SIGTERM")
+        self.assertEqual(process.returncode, 0, "Simulator shutdown")
+
+    def request(self, path, payload=None, status=200, **overrides):
+        headers = self.headers.copy()
+        method = "GET" if payload is None else "POST"
+        if method == "POST":
+            headers.update({"Origin": self.origin, "Content-Type": "application/json"})
+            if not isinstance(payload, bytes):
+                payload = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        for key, value in overrides.items():
+            if value is None:
+                headers.pop(key, None)
+            else:
+                headers[key] = value
+        conn = http.client.HTTPConnection(HOST, self.port, timeout=5)
+        try:
+            conn.request(method, path, payload, headers)
+            response = conn.getresponse()
+            body = response.read()
+            self.assertEqual(response.status, status, f"{method} {path}: {body[:100]!r}")
+            if response.getheader("Content-Type", "").startswith("application/json"):
+                return json.loads(body)
+            return body
+        finally:
+            conn.close()
+
+    def state(self):
+        return self.request("/api/state")
+
+    def change(self, **settings):
+        result = self.request("/api/set", settings)
+        for field, value in settings.items():
+            if field != "action":
+                self.assertEqual(result[field], value, field)
+        return result
+
+    def frame(self, path="/api/frame"):
+        data = self.request(path)
+        self.assertIsInstance(data, bytes)
+        self.assertEqual(len(data), len(BLACK), path)
+        return data
+
+    def wait_frame(self, matches, description):
+        # State changes are acknowledged before the rendering thread publishes.
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            frame = self.frame()
+            if matches(frame):
+                return frame
+            time.sleep(.02)
+        self.fail(f"Timed out waiting for {description}")
+
+    def catalog(self):
+        info = self.state()
+        self.assertFalse(info["proxy"])
+        self.assertEqual(info["classic_url"], "")
+        self.assertEqual(info["stats"]["driver"], "Simulator")
+        self.assertIsNone(info["stats"]["scan_hz"])
+        self.assertIsNone(info["stats"]["input_v"])
+        for path in ("/", "/app.js", "/app.css", "/studio.js"):
+            self.assertTrue(self.request(path), path)
+        modules = info["modules"]
+        ids = {module["id"] for module in modules}
+        self.assertEqual(len(ids), len(modules))
+        self.assertGreaterEqual(len(ids), 21)
+        self.request("/api/thumb/unknown", status=404)
+        self.change(power=False)
+        previous = self.wait_frame(lambda f: f == BLACK, "power off")
+        for module in modules:
+            name = module["id"]
+            self.assertTrue(module["pl"] and module["en"], name)
+            self.assertTrue(any(self.frame("/api/thumb/" + name)), name)
+            self.change(id=name, paused=True)
+            previous = self.wait_frame(lambda f: f != previous and any(f), name)
+            if module["action"]:
+                self.change(action=module["action"])
+        self.change(id="clock")
+        self.assertEqual(self.change(action="next")["id"], modules[1]["id"])
+        self.assertEqual(self.change(action="prev")["id"], "clock")
+
+    def playback(self):
+        self.change(id="rainbow")
+        first = self.frame()
+        second = self.wait_frame(lambda f: f != first, "first rainbow frame")
+        self.wait_frame(lambda f: f != second, "rainbow motion")
+        self.change(paused=True)
+        time.sleep(.08)
+        frozen = self.frame()
+        time.sleep(.14)
+        self.assertTrue(self.frame() == frozen, "Preview changed while paused")
+
+        message = {"text": "ŁÓDŹ", "color": "#de8537", "duration": 10}
+        self.assertGreater(self.request("/api/studio", message)["studio_remaining"], 0)
+        ink = bytes.fromhex("de8537")
+        text = self.wait_frame(lambda f: f != frozen and ink in f, "UTF-8 message")
+        self.assertTrue(all(text[i:i+3] in (b"\x00\x00\x00", ink)
+                            for i in range(0, len(text), 3)))
+        for invalid in ({"text": ""}, {"text": "x"*97}, {"color": "#gg0000"},
+                        {"duration": 4}, {"frames": []}):
+            self.request("/api/studio", {**message, **invalid}, 400)
+        self.assertTrue(self.frame() == text, "Invalid clip interrupted the message")
+        self.assertEqual(self.change(action="stop_studio")["studio_remaining"], 0)
+        self.wait_frame(lambda f: f == frozen, "message restore")
+
+        # Asymmetric pixels detect a row/column swap or incorrect RGB order.
+        images = [bytearray(BLACK), bytearray(BLACK)]
+        images[0][9:12] = bytes.fromhex("a020f0")
+        images[1][-12:-9] = bytes.fromhex("c8ff08")
+        pixels = {"frames": [image.hex() for image in images], "delay_ms": 180, "duration": 10}
+        for invalid in ({"frames": ["abc"]}, {"frames": ["ff"*12287+"xz"]}, {"delay_ms": 0}):
+            self.request("/api/studio", {**pixels, **invalid}, 400)
+        self.request("/api/studio", pixels)
+        for i in (0, 1, 0):
+            self.wait_frame(lambda f: f == images[i], f"studio frame {i}")
+        self.change(action="stop_studio")
+        self.wait_frame(lambda f: f == frozen, "pixel restore")
+        self.change(paused=False)
+        self.wait_frame(lambda f: f != frozen, "resumed animation")
+
+    def validation(self):
+        expected = dict(id="maze", brightness=37, speed=1.75, rotation=270,
+                        power=False, paused=True, overlay=True, slideshow=20,
+                        playlist=["maze", "aurora"])
+        self.change(**expected)
+        self.request("/api/state", status=403, Host="clockpit.invalid")
+        for headers in ({"Origin": None}, {"Origin": PROXY_ORIGIN}, {"Content-Type": "text/plain"}):
+            self.request("/api/set", {"brightness": 55}, 403, **headers)
+        for invalid in (b"{", {}, {"id": "missing"}, {"id": "clock", "brightness": 256},
+                        {"speed": .24}, {"speed": 3.01}, {"rotation": 45}, {"overlay": 1},
+                        {"playlist": ["maze", "maze"]}, {"playlist": ["missing"]},
+                        {"slideshow": 4}, {"action": "boost"}, {"unknown": True}):
+            self.request("/api/set", invalid, 400)
+        state = self.state()
+        self.assertEqual({key: state[key] for key in expected}, expected)
+        self.assertEqual(json.loads(self.settings.read_text(encoding="utf-8")), expected)
+        return expected
+
+    def test_failed_save_keeps_playback_until_retry(self):
+        with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:
+            # Missing parent reliably fails even when the tests run as root.
+            directory = Path(temp) / "missing"
+            with self.simulator(directory):
+                before = self.request("/api/studio", {"text": "OK", "duration": 30})
+                changes = {"id": "maze", "brightness": 37, "paused": True}
+                self.request("/api/set", changes, 500)
+                state = self.state()
+                for key in changes:
+                    self.assertEqual(state[key], before[key], key)
+                self.assertGreater(state["studio_remaining"], 0)
+                self.assertFalse(self.settings.exists())
+
+                directory.mkdir()
+                self.assertEqual(self.change(**changes)["studio_remaining"], 0)
+                saved = json.loads(self.settings.read_text(encoding="utf-8"))
+                for key, value in changes.items():
+                    self.assertEqual(saved[key], value, key)
+
+    def test_api(self):
+        with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:
+            directory = Path(temp)
+            with self.simulator(directory):
+                self.catalog()
+                self.playback()
+                expected = self.validation()
+            with self.simulator(directory, proxy=True):
+                state = self.state()
+                self.assertTrue(state["proxy"])
+                self.assertEqual(state["classic_url"], "/")
+                self.assertEqual({key: state[key] for key in expected}, expected)
+                self.request("/", status=403, **{KEY: None})
+                self.request("/api/state", status=403, **{KEY: "x"*64})
+                self.request("/api/set", {"power": True}, 403, Origin=None)
+                self.request("/api/set", {"power": True}, 403, Origin="https://other.invalid")
+                self.assertFalse(self.state()["power"])
+                self.change(power=True)
+                self.request("/api/logout", {}, 204)
+
+
+if __name__ == "__main__":
+    unittest.main()
