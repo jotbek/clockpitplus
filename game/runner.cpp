@@ -1,5 +1,6 @@
 // Optional, out-of-process libretro frontend. No game logic or assets.
 #include "game_wire.hpp"
+#include "game_led.hpp"
 #include <libretro.h>
 #include <algorithm>
 #include <cerrno>
@@ -25,6 +26,7 @@ using Clock=std::chrono::steady_clock;
 using namespace std::chrono_literals;
 namespace fs=std::filesystem;
 Packet packet;
+const LedTone ledTone;
 Pad pad;
 const char *base=nullptr,*save=nullptr;
 bool done=false,gotVideo=false;
@@ -153,6 +155,7 @@ void video(const void *src,unsigned w,unsigned h,std::size_t pitch){
             packet.led[i+2]=light(blue[x],31);
         }
     }
+    ledTone.apply(packet.led);
 }
 template<class T>T load(void *lib,const char *name){
     auto p=reinterpret_cast<T>(dlsym(lib,name));

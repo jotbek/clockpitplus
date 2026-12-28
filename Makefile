@@ -11,7 +11,7 @@ objects = $(addprefix build/,$(scenes) metrics.o clock_face.o game.o renderer.o 
 all: build/clockpitplus
 game: build/clockpitplus-game
 LIBRETRO_INCLUDE ?= build/game-core
-build/clockpitplus-game: game/runner.cpp src/game_wire.hpp $(LIBRETRO_INCLUDE)/libretro.h
+build/clockpitplus-game: game/runner.cpp src/game_wire.hpp src/game_led.hpp src/brightness.hpp $(LIBRETRO_INCLUDE)/libretro.h
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) -Isrc -I$(LIBRETRO_INCLUDE) $< -ldl -pthread -o $@.new
 	mv -f $@.new $@

@@ -38,6 +38,7 @@ The player starts at map 1, skill 2. Use **Menu** to access the engine's setting
 ## Verification
 
 ```sh
+g++ -std=c++17 -Isrc game/test-led.cpp -o build/test-led && ./build/test-led
 python3 game/test-runner.py "$private"
 CLOCKPIT_TEST_GAME="$private" python3 tests/api.py
 CLOCKPIT_GAME_DIR="$private" ./build/clockpitplus --simulate
@@ -51,4 +52,4 @@ The optional frontend uses the [PrBoom libretro core](https://github.com/libretr
 
 The helper runs as a separate user process without access to the clock's HTTP socket or proxy environment. The authenticated endpoint `POST /api/game` accepts a single session owner and a fixed set of commands. It accepts no filenames, downloads or executable arguments. The helper releases keys after 350 ms of silence and freezes after 800 ms. After 10 seconds without controller updates the clock resumes. Choosing a scene, starting a Studio clip or turning off the panel also ends play.
 
-The display uses the normal rotation, brightness and HUB75 channel limit. The preview and stereo PCM travel together over the existing authenticated connection. No microphone, extra listening port or public file server is required.
+The LED output lifts dark game textures after scaling to 64×64. It keeps black off and preserves the normal rotation, brightness and HUB75 channel limit. The phone gets the original colors and stereo PCM over the existing authenticated connection. No microphone, extra listening port or public file server is required.
