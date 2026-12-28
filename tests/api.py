@@ -131,7 +131,7 @@ class SimulatorAPI(unittest.TestCase):
         self.assertIn(b'<html lang="en">', html)
         self.assertIn(b'id="editClock"', html)
         self.assertIn(b'src="clock.js"', html)
-        for path in ("/app.js", "/app.css", "/studio.js", "/clock.js"):
+        for path in ("/app.js", "/app.css", "/studio.js", "/media.js", "/clock.js"):
             self.assertTrue(self.request(path), path)
         modules = info["modules"]
         ids = {module["id"] for module in modules}
@@ -214,14 +214,75 @@ class SimulatorAPI(unittest.TestCase):
         self.assertEqual(json.loads(self.settings.read_text(encoding="utf-8")), expected)
         return expected
 
+    def test_media(self):
+        with tempfile.TemporaryDirectory(prefix="clockpit-media-") as temp:
+            with self.simulator(Path(temp), proxy=True):
+                start = "/api/media/start"
+                chunk = "/api/media/chunk"
+                finish = "/api/media/finish"
+                cancel = "/api/media/cancel"
+                binary = {"Content-Type": "application/octet-stream"}
+                config = dict(frames=10, fps=5, duration=20)
+                self.change(id="rainbow", paused=True)
+                self.request("/api/studio", {"frames": [BLACK.hex()], "delay_ms": 200, "duration": 30})
+                self.wait_frame(lambda f: f == BLACK, "prior clip")
+                for bad in (dict(frames=0), dict(frames=301), dict(frames=151),
+                            dict(duration=601), dict(duration=4), dict(fps=0), dict(fps=31),
+                            dict(fps=2.5), dict(path="file")):
+                    self.request(start, {**config, **bad}, 400)
+                self.request(start, config, 403, Origin=None)
+                self.request(start, b"test", 403, **binary)
+                self.request(chunk, b"{}", 403)
+                upload = self.request(start, config)
+                self.assertEqual(upload["chunk"], 8)
+                key = {"id": upload["id"]}
+                rgb = [bytes([i, 0, 0]) * 4095 + bytes([i, 12, 19]) for i in range(10)]
+
+                def packet(offset, frames):
+                    return key["id"].encode() + offset.to_bytes(2, "big") + b"".join(frames)
+
+                first = packet(0, rgb[:8])
+                self.request(chunk, first, 403, **binary, Origin=None)
+                self.request(chunk, first, 403, **binary, **{KEY: None})
+                for invalid in (b"xx", first[:-1], packet(0, []), packet(0, rgb[:9]),
+                                packet(1, rgb[:1]), packet(256, rgb[:1])):
+                    self.request(chunk, invalid, 409, **binary)
+                self.assertEqual(self.request(chunk, first, **binary)["received"], 8)
+                self.request(chunk, first, 409, **binary)
+                self.request(finish, key, 409)
+                self.request(chunk, packet(8, rgb[:3]), 409, **binary)
+                self.assertEqual(self.frame(), BLACK)
+                self.assertEqual(self.request(chunk, packet(8, rgb[8:]), **binary)["received"], 10)
+                self.assertEqual(self.frame(), BLACK)
+                result = self.request(finish, key)
+                self.assertEqual((result["studio_frames"], result["studio_fps"]), (10, 5))
+                self.request(finish, key, 409)
+                for i in (0, 2, 8, 0):
+                    self.wait_frame(lambda f: f == rgb[i], "multi-chunk loop")
+                stale = self.request(start, config)
+                latest = self.request(start, config)
+                self.request(cancel, {"id": stale["id"]}, 409)
+                self.request(cancel, {"id": latest["id"]})
+                self.request(finish, {"id": latest["id"]}, 409)
+                self.assertEqual(self.state()["studio_frames"], 10)
+                self.change(action="stop_studio")
+                self.wait_frame(lambda f: f not in rgb and any(f), "scene restored")
+                still = self.request(start, dict(frames=1, fps=1, duration=5))
+                key = {"id": still["id"]}
+                self.request(chunk, packet(0, rgb[:1]), **binary)
+                self.change(id="tunnel")
+                self.request(finish, key, 409)
+                self.assertEqual(self.state()["studio_remaining"], 0)
+
     def test_extended_brightness(self):
         with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:
             directory = Path(temp)
             with self.simulator(directory):
                 self.assertEqual(self.state()["brightness_max"], 510)
-                previous = self.wait_frame(any, "initial scene")
+                self.change(power=False)
+                self.wait_frame(lambda f: f == BLACK, "black before brightness test")
                 self.change(id="rainbow", paused=True)
-                frame = self.wait_frame(lambda f: f != previous and any(f), "rainbow")
+                frame = self.wait_frame(any, "rainbow")
                 for level in (0, 39, 255, 256, 383, 510):
                     self.change(brightness=level)
                     self.assertEqual(self.state()["brightness"], level)

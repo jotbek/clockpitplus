@@ -60,7 +60,7 @@ struct Clip {
     std::vector<Frame> frames;
     std::string text;
     Color color{255,255,255};
-    int delay_ms=200,duration=30;
+    int delay_ms=200,duration=30,fps=0;
     Time::time_point start{};
     int remaining(Time::time_point t)const {
         return std::max(0,duration-int(std::chrono::duration_cast<std::chrono::seconds>(t-start).count()));

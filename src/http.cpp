@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "brightness.hpp"
+#include "media.hpp"
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <openssl/crypto.h>
@@ -158,6 +159,8 @@ J state(App&a,bool proxy) {
     auto m=a.metrics;
     auto s=a.stats;
     const int left=a.clip?a.clip->remaining(Time::now()):0;
+    const int fps=left?a.clip->fps:0;
+    const int frames=left?int(a.clip->frames.size()):0;
     g.unlock();
     char now[16]={};
     auto t=std::time(nullptr);std::tm local{};
@@ -167,6 +170,8 @@ J state(App&a,bool proxy) {
     out["classic_url"]=proxy?"/":"";
     out["proxy"]=proxy;
     out["studio_remaining"]=left;
+    out["studio_frames"]=frames;
+    out["studio_fps"]=fps;
     out["modules"]=J::array();
     for(auto& d:modules)out["modules"].push_back({{"id",d.id},{"pl",d.pl},{"en",d.en},
                                                    {"group",d.group},{"action",d.action}});
@@ -233,7 +238,7 @@ void serve(App& a,int port,const std::string& state_file) {
     server.set_read_timeout(6,0);server.set_write_timeout(6,0);
     server.set_default_headers({{"Cache-Control","no-store"},{"X-Content-Type-Options","nosniff"},
         {"X-Frame-Options","DENY"},{"Referrer-Policy","no-referrer"},
-        {"Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}});
+        {"Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}});
     server.set_pre_routing_handler([&](const Req& q,Res& r){
         using Result=httplib::Server::HandlerResponse;
         const std::string host=q.get_header_value("Host"),from=q.get_header_value("Origin");
@@ -248,13 +253,16 @@ void serve(App& a,int port,const std::string& state_file) {
                 (from.empty() || from=="http://"+host);
         }
         if(!allowed){r.status=403;return Result::Handled;}
-        if(q.method=="POST" && (from.empty() || q.get_header_value("Content-Type").find("application/json")!=0)){
+        const auto mime=q.get_header_value("Content-Type");
+        const bool content=q.path=="/api/media/chunk"?mime=="application/octet-stream":
+            (mime=="application/json" || mime.find("application/json;")==0);
+        if(q.method=="POST" && (from.empty() || !content)){
             r.status=403;return Result::Handled;
         }
         if(q.method!="GET" && q.method!="POST"){r.status=405;return Result::Handled;}
         return Result::Unhandled;
     });
-    for(const std::string file:{"index.html","app.css","app.js","studio.js","clock.js"}) {
+    for(const std::string file:{"index.html","app.css","app.js","studio.js","media.js","clock.js"}) {
         const std::string mime=file=="index.html"?"text/html":file=="app.css"?"text/css":"application/javascript";
         const auto body=read_file("web/"+file);
         server.Get(file=="index.html"?"/":"/"+file,[body,mime](const Req&,Res& r){
@@ -291,6 +299,12 @@ void serve(App& a,int port,const std::string& state_file) {
         r.set_content(it->second,"application/octet-stream");
     });
     std::mutex writes;
+    MediaUpload upload;
+    auto play=[&](std::shared_ptr<Clip> clip){
+        upload.clear();
+        std::lock_guard<std::mutex> g(a.guard);
+        clip->start=Time::now();a.clip=std::move(clip);a.settings.power=true;
+    };
     server.Post("/api/set",[&](const Req&q,Res&r){
         try {
             auto j=parse(q.body);
@@ -298,6 +312,7 @@ void serve(App& a,int port,const std::string& state_file) {
             if(!apply_settings(a,j,state_file)){
                 r.status=500;json(r,{{"error","Could not save settings"}});return;
             }
+            if(j.contains("id") || j.contains("power") || j.contains("action"))upload.clear();
             reply(r);
         }catch(const std::exception&){r.status=400;json(r,{{"error","Invalid settings"}});}
     });
@@ -305,17 +320,51 @@ void serve(App& a,int port,const std::string& state_file) {
         try{
             auto clip=studio(parse(q.body));
             std::lock_guard<std::mutex> serialize(writes);
-            {
-                std::lock_guard<std::mutex> g(a.guard);
-                clip->start=Time::now();a.clip=clip;a.settings.power=true;
-            }
+            play(std::move(clip));
             reply(r);
         }catch(const std::exception&){r.status=400;json(r,{{"error","Invalid studio clip"}});}
+    });
+    server.Post("/api/media/start",[&](const Req&q,Res&r){
+        try{
+            const auto j=parse(q.body);
+            keys(j,{"frames","fps","duration"});
+            std::lock_guard<std::mutex> serialize(writes);
+            upload.start(integer(j.at("frames"),1,MediaUpload::limit),integer(j.at("fps"),1,30),
+                         integer(j.at("duration"),5,600),Time::now());
+            json(r,{{"id",upload.id},{"chunk",MediaUpload::chunk}});
+        }catch(const std::exception&){r.status=400;json(r,{{"error","Invalid media settings"}});}
+    });
+    server.Post("/api/media/chunk",[&](const Req&q,Res&r){
+        std::lock_guard<std::mutex> serialize(writes);
+        if(!upload.append(q.body,Time::now())){
+            r.status=409;json(r,{{"error","Upload expired, replaced or out of order"}});return;
+        }
+        json(r,{{"received",upload.received()}});
+    });
+    server.Post("/api/media/(finish|cancel)",[&](const Req&q,Res&r){
+        try{
+            const auto j=parse(q.body);
+            keys(j,{"id"});
+            std::lock_guard<std::mutex> serialize(writes);
+            if(!upload.matches(j.at("id").get<std::string>(),Time::now())){
+                r.status=409;json(r,{{"error","Upload expired or replaced"}});return;
+            }
+            if(q.path=="/api/media/cancel"){
+                upload.clear();json(r,{{"cancelled",true}});return;
+            }
+            if(!upload.complete()){r.status=409;json(r,{{"error","Missing frames"}});return;}
+            play(std::move(upload.clip));
+            reply(r);
+        }catch(const std::exception&){r.status=400;json(r,{{"error","Invalid upload ID"}});}
     });
     server.Post("/api/logout",[](const Req&,Res&r){r.status=204;});
     if(!server.bind_to_port("127.0.0.1",port))throw std::runtime_error("Port already in use");
     std::thread watch([&]{
-        while(!a.stop)std::this_thread::sleep_for(milliseconds(120));
+        while(!a.stop){
+            std::this_thread::sleep_for(milliseconds(120));
+            std::unique_lock<std::mutex> lock(writes,std::try_to_lock);
+            if(lock)upload.expire(Time::now());
+        }
         server.stop();
     });
     const bool ok=server.listen_after_bind();

@@ -77,7 +77,7 @@ const workshop=(()=>{
     });
   }
   let frames=preset(0),selected=0,toolName='pen',mirror=false,grid=false,stroke=null;
-  let playing=false,timer,mode='pixels',undo=[],redo=[],keyboard=2080;
+  let playing=false,timer,mode='media',undo=[],redo=[],keyboard=2080;
   let projects=get('designs',[]);
   const textMode=()=>mode==='text';
   const message=()=>$('message').value.trim().normalize('NFC').toUpperCase().replaceAll('❤','♥').replaceAll('\ufe0f','');
@@ -160,10 +160,15 @@ const workshop=(()=>{
     $('canvasBox').classList.toggle('grid',grid&&!textMode()&&!playing);
   }
   function localize() {
+    const media=mode==='media';
+    $('mediaEditor').hidden=!media;
+    $('artEditor').hidden=$('playArt').hidden=media;
+    pressed($('mediaMode'),media);
+    if(media)mediaStudio.localize();
     $('pixelControls').hidden=$('drawingTools').hidden=textMode();
     $('textControls').hidden=!textMode();
     pressed($('textMode'),textMode());
-    pressed($('pixelsMode'),!textMode());
+    pressed($('pixelsMode'),mode==='pixels');
     artwork.tabIndex=textMode()?-1:0;
     artwork.style.touchAction=textMode()?'pan-y':'none';
     $('cursor').hidden=true;
@@ -173,6 +178,7 @@ const workshop=(()=>{
     label($('playArt'),playing?tr('Zatrzymaj','Stop'):tr('Odtwórz','Play'));
   }
   function stop() {
+    mediaStudio.stop();
     if(!playing)return;
     clearTimeout(timer);
     playing=false;
@@ -203,8 +209,8 @@ const workshop=(()=>{
     }
     return true;
   }
-  $('pixelsMode').onclick=()=>{stop();mode='pixels';localize()};
-  $('textMode').onclick=()=>{stop();mode='text';localize()};
+  for(const name of ['media','pixels','text'])
+    $(name+'Mode').onclick=()=>{stop();mode=name;localize()};
   $('message').oninput=()=>{stop();updateText();draw()};
   $('playArt').onclick=play;
   $('duration').oninput=updateTiming;
@@ -567,9 +573,17 @@ const workshop=(()=>{
       }));
       return row;
     });
-    modal(tr('Moje projekty','My designs'),el('p',tr('W tej przeglądarce przechowujemy 12 ostatnich projektów.',
-      'This browser stores your 12 most recent designs.')),...rows);
+    const saved=el('div',null,'stack');
+    modal(tr('Moje projekty','My designs'),el('p',tr('Ta przeglądarka przechowuje do 12 zdjęć lub filmów oraz 12 ostatnich projektów pikseli i tekstu.',
+      'This browser stores up to 12 photos or videos and your 12 most recent pixel and text designs.')),saved,...rows);
+    mediaStudio.list(saved);
   }
   $('projects').onclick=list;
-  return {localize,stop};
+  function editRGB(bytes) {
+    stop();
+    const next=blank();
+    for(let i=0;i<4096;i++)next[i]=(bytes[i*3]<<16)|(bytes[i*3+1]<<8)|bytes[i*3+2];
+    replace([next]);
+  }
+  return {localize,stop,editRGB};
 })();

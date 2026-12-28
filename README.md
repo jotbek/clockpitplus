@@ -32,9 +32,22 @@ Clockpit+ brings 18 scenes from [Clockpit for Pico W](https://github.com/jotbek/
 | Clockpit+ originals | Northern lights, Terrain flight, Black hole, Jellyfish, Fireworks over the city |
 | Diagnostics | Device stats |
 
-Choose a favorite, build a slideshow, adjust brightness and speed, rotate the screen or pause a scene. Tunnel and Pulsar have interactive effects. Pixel Studio can display text, pixel art, photos or a short animation of up to four frames. The previous scene resumes when the Studio timer expires.
+Choose a favorite, build a slideshow, adjust brightness and speed, rotate the screen or pause a scene. Tunnel and Pulsar have interactive effects.
 
 The [web panel](web/) bundles the HTML, CSS and JavaScript it needs. All controls work from the phone without physical buttons. Python is used for the HTTP tests and the optional device switch on the classic page.
+
+## Pixel Studio
+
+Open **Studio → Photo & video** and choose a file from your phone or drop one onto the desktop editor. The browser decodes the original locally. Only silent, uncompressed 64 × 64 RGB frames reach the clock when you press **Show on clock**. The Pi keeps the clip in memory. It never needs a video decoder.
+
+![Pixel Studio with a cropped looping planet animation, a timeline and framing controls](docs/studio.png)
+
+1. Choose **Fill** to cover the square or **Fit** to keep the entire image. Drag to reframe, pinch or use **Zoom**, rotate in 90° steps and adjust exposure, contrast and saturation. The preview uses the logical frame before the device rotation and physical brightness settings.
+2. For video, set the start time, loop length and frame rate. Press play to check the exact sampled frames. Scrub to a frame to download a PNG or send it to **Pixels** for editing.
+3. Use **Show for** to choose 5 seconds to 10 minutes of playback. Leave the tab open during conversion and transfer. You can cancel either step. The previous scene keeps playing until the clock has all frames. Once playback starts, you can close the browser. The previous scene returns after the timer or when you press **Stop**.
+4. **Save** keeps a copy of the converted loop or photo in **Designs** on this browser. You can reopen, edit or remove it. There are slots for 12 media items, plus the 12 most recent pixel and text projects. Clearing site data removes these local copies. Device settings backups exclude them.
+
+Clips are capped at 300 frames and 30 seconds. At 10, 15, 20 and 30 FPS the maximum loop lengths are 30, 20, 15 and 10 seconds. The file limits are 40 MiB for photos and 512 MiB for video. Decoding depends on browser and codec support. Try JPEG, PNG, WebP or an MP4 with H.264 video. For hand-drawn animations and GIF imports of up to four frames, use **Pixels**. **Text** creates a centered or scrolling message.
 
 ## Run the simulator
 
@@ -57,6 +70,8 @@ mkdir -p .state
 ```
 
 Tests cover the scene catalog, reference frames for Tunnel, all clock fonts and sizes, transparency, positioning, preview accuracy, playback, Studio, settings migration, HTTP authorization, brightness and HUB75 fault handling. Build on the target device because the Makefile uses `-march=native`. A single build job limits memory use on the Pi Zero 2 W.
+
+For an optional browser check, run a separate simulator without a settings file. With Playwright and Chromium installed, run `node tests/studio.cjs` in another terminal. It generates an image and a silent video in memory, then checks local saving, reloading and transfer. It changes the simulator's active scene. Use `CLOCKPIT_TEST_PORT` for a non-default port.
 
 ## Wire the matrix
 

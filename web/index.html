@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="app.css">
   <script defer src="app.js"></script>
   <script defer src="studio.js"></script>
+  <script defer src="media.js"></script>
   <script defer src="clock.js"></script>
 </head>
 <body>
@@ -183,15 +184,127 @@
       <h1>Pixel Studio</h1>
       <button class="subtle end" id="projects"><i data-icon="folder"></i><span data-pl="Projekty">Designs</span></button>
     </div>
-    <div class="twoCol">
-      <div class="card editor">
-        <div class="row">
-          <div class="row filters">
-            <button id="pixelsMode" data-pl="Piksele">Pixels</button>
-            <button id="textMode" data-pl="Tekst">Text</button>
+    <div class="row" id="studioModes">
+      <div class="row filters">
+        <button id="mediaMode" data-pl="Zdjęcie i film">Photo &amp; video</button>
+        <button id="pixelsMode" data-pl="Piksele">Pixels</button>
+        <button id="textMode" data-pl="Tekst">Text</button>
+      </div>
+      <button class="iconBtn end" id="playArt" data-icon="play" data-label="Odtwórz|Play" hidden></button>
+    </div>
+    <div id="mediaEditor">
+      <input type="file" id="mediaFile" accept="image/*,video/*,.heic,.heif,.mov,.m4v,.webm" hidden>
+      <div class="card" id="mediaDrop">
+        <div class="mediaFrame"><canvas width="64" height="64" id="mediaSample" aria-hidden="true"></canvas></div>
+        <div class="stack">
+          <h2 data-pl="Twoje zdjęcia i filmy na matrycy">Your photos and videos on the matrix</h2>
+          <p data-pl="Ustaw kadr i kolory albo wytnij pętlę do 30 sekund. Na matrycę trafią tylko klatki 64 × 64 bez dźwięku.">Frame a photo, tune the colors or trim a loop up to 30 seconds. Only silent 64 × 64 frames go to the clock.</p>
+          <div class="row wrap">
+            <button class="primary" id="pickMedia"><i data-icon="upload"></i><span data-pl="Wybierz zdjęcie lub film">Choose photo or video</span></button>
+            <small class="dropHint" data-pl="lub upuść plik tutaj">or drop a file here</small>
           </div>
-          <button class="iconBtn end" id="playArt" data-icon="play" data-label="Odtwórz|Play"></button>
+          <small data-pl="JPG, PNG, WebP i filmy obsługiwane przez tę przeglądarkę">JPG, PNG, WebP and videos this browser can play</small>
         </div>
+      </div>
+      <p role="alert" id="mediaError" hidden></p>
+      <div class="twoCol" id="mediaLoaded" hidden>
+        <div class="card mediaPreview">
+          <div class="row">
+            <div class="sourceName"><strong id="mediaName"></strong><small id="mediaInfo"></small></div>
+            <button class="iconBtn end" id="replaceMedia" data-icon="upload" data-label="Zmień plik|Replace file"></button>
+            <button class="iconBtn" id="clearMedia" data-icon="trash" data-label="Usuń plik|Remove file"></button>
+          </div>
+          <div class="mediaFrame">
+            <canvas width="64" height="64" id="mediaCanvas" tabindex="0" data-label="Podgląd 64 × 64. Przesuwaj palcem lub strzałkami.|64 × 64 preview. Drag or use arrow keys to reposition."></canvas>
+          </div>
+          <div class="row" id="mediaTransport" hidden>
+            <button class="iconBtn" id="mediaPlay" data-icon="play" data-label="Podgląd pętli|Preview loop"></button>
+            <input id="mediaScrub" type="range" min="0" max="0" value="0" data-label="Klatka w pętli|Loop frame">
+            <output id="mediaTime" for="mediaScrub"></output>
+          </div>
+          <div class="row">
+            <small id="mediaHint"></small>
+            <button class="iconBtn end" id="copyToPixels" data-icon="pen" data-label="Edytuj klatkę w Pikselach|Edit this frame in Pixels"></button>
+            <button class="iconBtn" id="exportMedia" data-icon="download" data-label="Pobierz klatkę PNG|Download frame as PNG"></button>
+          </div>
+        </div>
+        <div class="stack mediaOptions">
+          <article class="card">
+            <div class="row">
+              <h2 data-pl="Kadr">Framing</h2>
+              <button class="iconBtn end" id="mediaRotate" data-icon="rotate" data-label="Obróć o 90°|Rotate 90°"></button>
+              <button class="subtle" id="mediaReset" data-pl="Resetuj">Reset</button>
+            </div>
+            <div class="row filters" id="mediaFit">
+              <button id="mediaCover" data-pl="Wypełnij">Fill</button>
+              <button id="mediaContain" data-pl="Dopasuj">Fit</button>
+            </div>
+            <div class="slider">
+              <label for="mediaZoom" data-pl="Zbliżenie">Zoom</label>
+              <input id="mediaZoom" type="range" min="100" max="400" value="100">
+              <output for="mediaZoom"></output>
+            </div>
+            <details id="mediaColors">
+              <summary data-pl="Kolory i kontrast">Color &amp; contrast</summary>
+              <div class="slider">
+                <label for="mediaLight" data-pl="Ekspozycja">Exposure</label>
+                <input id="mediaLight" type="range" min="40" max="180" value="100">
+                <output for="mediaLight"></output>
+              </div>
+              <div class="slider">
+                <label for="mediaContrast" data-pl="Kontrast">Contrast</label>
+                <input id="mediaContrast" type="range" min="50" max="180" value="100">
+                <output for="mediaContrast"></output>
+              </div>
+              <div class="slider">
+                <label for="mediaSaturation" data-pl="Nasycenie">Saturation</label>
+                <input id="mediaSaturation" type="range" min="0" max="200" value="100">
+                <output for="mediaSaturation"></output>
+              </div>
+            </details>
+          </article>
+          <article class="card" id="mediaVideo" hidden>
+            <div class="row"><h2 data-pl="Pętla filmu">Video loop</h2>
+              <select id="mediaFPS" class="end" data-label="Liczba klatek na sekundę|Frames per second">
+                <option value="5">5 FPS</option><option value="10">10 FPS</option><option value="15" selected>15 FPS</option>
+                <option value="20">20 FPS</option><option value="25">25 FPS</option><option value="30">30 FPS</option>
+              </select>
+            </div>
+            <div class="slider">
+              <label for="mediaStart" data-pl="Początek">Start</label>
+              <input id="mediaStart" type="range" min="0" max="0" step="0.05" value="0">
+              <output for="mediaStart"></output>
+            </div>
+            <div class="slider">
+              <label for="mediaLength" data-pl="Długość">Length</label>
+              <input id="mediaLength" type="range" min="1" max="300" step="1" value="75">
+              <output for="mediaLength"></output>
+            </div>
+            <p id="mediaSummary"></p>
+          </article>
+          <article class="card">
+            <div class="slider">
+              <label for="mediaDuration" data-pl="Czas pokazu">Show for</label>
+              <input id="mediaDuration" type="range" min="5" max="600" step="5" value="30">
+              <output for="mediaDuration"></output>
+            </div>
+            <p data-pl="Po upływie tego czasu wróci poprzednia scena.">The previous scene resumes when the timer ends.</p>
+            <div class="row wrap">
+              <button class="primary" id="mediaSend"><i data-icon="send"></i><span data-pl="Pokaż na matrycy">Show on clock</span></button>
+              <button class="subtle" id="mediaSave"><i data-icon="save"></i><span data-pl="Zapisz">Save</span></button>
+            </div>
+          </article>
+        </div>
+      </div>
+      <div class="row card" id="mediaProgress" hidden>
+        <div><strong id="mediaStatus" role="status"></strong>
+          <progress id="mediaBar" max="100" value="0" aria-labelledby="mediaStatus"></progress>
+        </div>
+        <button id="mediaCancel" class="subtle" data-pl="Anuluj">Cancel</button>
+      </div>
+    </div>
+    <div class="twoCol" id="artEditor" hidden>
+      <div class="card editor">
         <div id="canvasBox">
           <canvas width="64" height="64" id="drawing" tabindex="0" data-label="Edytor pikseli. Strzałki i spacja|Pixel editor. Arrow keys and space"></canvas>
           <span id="cursor" hidden></span>

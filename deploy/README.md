@@ -68,7 +68,7 @@ sudo systemctl enable --now clockpitplus-link.service
 journalctl -u clockpitplus.service -n 15
 ```
 
-Verify that anonymous requests to `/plus/` and `/plus/api/state` require authentication. Sign in, open both devices, check the preview and switch scenes. State changes require a matching Origin header and JSON. Running `sudo systemctl stop clockpitplus.service` blanks the display.
+Verify that anonymous requests to `/plus/` and `/plus/api/state` require authentication. Sign in, open both devices, check the preview and switch scenes. All POSTs require a matching Origin header. Use JSON except on the binary chunk route. Running `sudo systemctl stop clockpitplus.service` blanks the display.
 
 | Path relative to the Plus panel | Result |
 | --- | --- |
@@ -78,6 +78,18 @@ Verify that anonymous requests to `/plus/` and `/plus/api/state` require authent
 | `POST api/set` | Partial update such as `{"id":"terrain","speed":1.25}` |
 | `POST api/clock-preview` | Render a draft clock on the unrotated scene without saving. The response is a 64×64 RGB frame with an `X-Clock-Bounds` header containing x, y, width and height in pixels. |
 | `POST api/studio` | A 5–600 s clip such as `{"text":"Hello","color":"#55ddff","duration":15}` |
+| `POST api/media/start` | Reserve an upload with `{"frames":90,"fps":15,"duration":30}`. Returns a 32-character ID and the maximum chunk size in frames. |
+| `POST api/media/chunk` | Binary packet. Returns the cumulative number of frames received. |
+| `POST api/media/finish` | Pass `{"id":"…"}` to play a complete clip. Returns the new state. |
+| `POST api/media/cancel` | Pass `{"id":"…"}` to discard an incomplete upload. |
+
+### Media transport
+
+The browser sends at most 300 frames at 1–30 FPS with a maximum loop length of 30 seconds. A photo is a single frame at 1 FPS. The separate `duration` field sets the display timer in seconds (5–600). The panel reports `studio_frames`, `studio_fps` and `studio_remaining` while playing. Media uses exact frame-rate arithmetic. Pixel art keeps its per-frame delay.
+
+For each chunk use `Content-Type: application/octet-stream`. Prefix the row-major RGB bytes with the 32 ASCII characters of the upload ID and the zero-based frame offset as a two-byte unsigned integer in network byte order. Send one to eight complete frames in sequence. The largest request is 98,338 bytes and fits the existing 112 KiB proxy limit. The server rejects duplicate, stale and incomplete transfers. Keep the existing authentication, origin checks and proxy limits in place.
+
+One pending clip and one active clip can coexist. Each uses at most 3.52 MiB for pixels. A new upload replaces the pending one. The server discards stalled transfers after 60 seconds. A completed transfer starts only after `finish` and preserves the previous scene. Starting another Studio design, selecting a scene or sending a power or action command invalidates pending transfers.
 
 ### Clock style API
 

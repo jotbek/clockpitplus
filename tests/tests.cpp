@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "media.hpp"
 #include "pwm_link.hpp"
 #include "pwm_gpio.hpp"
 
@@ -221,6 +222,28 @@ void studio() {
     app.clip = message;
     check(lit(renderer.render(t+2s))>100, "studio UTF-8 message");
     check(renderer.render(t+3s).data==before.data && !app.clip, "message timeout");
+    MediaUpload upload;
+    upload.start(300,15,600,t);
+    check(!upload.complete() && upload.matches(upload.id,t+59s),"pending clip");
+    upload.expire(t+60s);
+    check(!upload.clip && upload.id.empty(),"release stalled uploads");
+    upload.start(15,15,600,t);
+    for(int i=0;i<15;++i){
+        std::string bytes=upload.id+std::string(2,'\0');
+        bytes[33]=char(i);
+        bytes.resize(MediaUpload::header+MediaUpload::frameSize,0);
+        bytes[MediaUpload::header+3*(64*11+57)]=char(i+1);
+        check(upload.append(bytes,t+seconds(i)),"append frame");
+    }
+    check(upload.complete(),"ready to play");
+    upload.clip->start=t+3s;
+    app.clip=upload.clip;
+    upload.clear();
+    for(int ms:{0,66,67,133,134,999,1000,599999}){
+        auto frame=renderer.render(t+3s+milliseconds(ms));
+        check(frame.get(57,11).r==1+ms*15/1000%15,"exact media timing and orientation");
+    }
+    check(renderer.render(t+603s).data==before.data && !app.clip,"media auto-restore");
 }
 
 void clock_styles() {

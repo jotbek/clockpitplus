@@ -180,7 +180,8 @@ const nameOf=item=>item?.[language]||item?.id||'—';
 const pct=value=>Math.round(value*100/255)+'%';
 const brightnessMax=()=>state?.brightness_max===510?510:255;
 const showActive=()=>state?.studio_remaining>0;
-const playingName=()=>showActive()?'Pixel Studio':nameOf(current());
+const playingName=()=>!showActive()?nameOf(current()):!state.studio_fps?'Pixel Studio':
+  state.studio_frames===1?tr('Zdjęcie','Photo'):tr('Film','Video loop');
 const switchAvailable=()=>state?.classic_url==='/';
 
 function translate() {
@@ -242,12 +243,19 @@ new IntersectionObserver(entries=>{
 
 // Serialize device writes. An older status poll may never overwrite a later user action.
 let pollTimer,sequence=0,waiting=0,queue=Promise.resolve(),lastStatus=0;
-async function request(path,data,binary=false) {
+async function request(path,data,binary=false,signal=null) {
   const controller=new AbortController();
+  const cancel=()=>controller.abort();
+  if(signal?.aborted)cancel();
+  signal?.addEventListener('abort',cancel,{once:true});
   const timeout=setTimeout(()=>controller.abort(),data?10000:5000);
   try{
     const options={cache:'no-store',signal:controller.signal,credentials:'same-origin'};
-    if(data)Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    if(data){
+      const raw=data instanceof Uint8Array;
+      Object.assign(options,{method:'POST',headers:{'Content-Type':raw?'application/octet-stream':'application/json'},
+        body:raw?data:JSON.stringify(data)});
+    }
     const response=await fetch('api/'+path,options);
     if(response.status===401){location.reload();throw new Error('401')}
     if(!response.ok) {
@@ -267,7 +275,7 @@ async function request(path,data,binary=false) {
       return bytes;
     }
     return await response.json();
-  }finally{clearTimeout(timeout)}
+  }finally{clearTimeout(timeout);signal?.removeEventListener('abort',cancel)}
 }
 function scheduleState(delay=1500) {
   clearTimeout(pollTimer);
@@ -335,6 +343,7 @@ function tick() {
 }
 function sync() {
   for(const node of all('[data-device]'))node.disabled=!online;
+  mediaStudio.sync();
   $('connection').classList.toggle('online',online);
   put('connected',online?'Online':connecting?tr('Łączenie…','Connecting…'):'Offline');
   $('lost').hidden=online||connecting;

@@ -215,7 +215,10 @@ Frame Renderer::render(Time::time_point now) {
     if(clip){
         const auto ms=std::max<std::int64_t>(0,duration_cast<milliseconds>(now-clip->start).count());
         if(clip->frames.empty()){out.clear();ticker(out,clip->text,clip->color,ms,25);}
-        else out=clip->frames[(ms/clip->delay_ms)%clip->frames.size()];
+        else {
+            const auto index=clip->fps?ms*clip->fps/1000:ms/clip->delay_ms;
+            out=clip->frames[index%clip->frames.size()];
+        }
     }
     else if(cfg.id=="clock" || (cfg.overlay && cfg.id!="telemetry" && cfg.id!="networkaddress"))
         drawClock(out,localTime,cfg.id,cfg.clock);
