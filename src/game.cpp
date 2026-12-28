@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <fstream>
 #include <openssl/rand.h>
+#include <poll.h>
 #include <spawn.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
@@ -75,7 +76,8 @@ std::string Player::start(){
     // Keep HTTP credentials, listening sockets and the panel connection out
     // of the player. Only the local message socket is shared beyond stdio.
     char locale[]="LC_ALL=C";
-    char *env[]={locale,nullptr};
+    char capability[]="CLOCKPIT_DIRECT_PAD=1";
+    char *env[]={locale,capability,nullptr};
     const bool ok=!init &&
         !posix_spawn_file_actions_adddup2(&actions,pair[1],socketFd) &&
         !posix_spawn_file_actions_addclosefrom_np(&actions,socketFd+1) &&
@@ -84,6 +86,7 @@ std::string Player::start(){
     close(pair[1]);
     if(!ok){close(pair[0]);pid=-1;return {};}
     fd=pair[0];serial=count=inputId=rateCount=0;measured=0;pad={};
+    direct=false;lag=-1;
     displayed=0;setting=defaultContrast;previous=-2;filter.reset();
     framing=Framing::Square;
     lastFrame=lastRate=lastInput=Clock::now();
@@ -94,23 +97,37 @@ void Player::stop(){
         close(fd);fd=-1;closing=Clock::now();
         count=serial=0;measured=0;session.clear();pending.reset();
         for(auto& image:history)image.reset();
-        ++stream;changed.notify_all();
+        ++stream;
     }
     reap();
 }
-void Player::control(unsigned sequence,std::uint16_t held,std::uint16_t pressed,bool pause,int contrast,Framing view){
+void Player::control(unsigned sequence,Controller command,int contrast,Framing view,int received){
     if(!active() || sequence<=inputId)return;
     inputId=sequence;
     const auto now=Clock::now();
-    if(pad.paused && !pause)lastFrame=now;
+    if(pad.paused && !command.pad.paused)lastFrame=now;
     lastInput=now;
-    pad.held=pause?0:held;
-    pad.pressed=pause?0:std::uint16_t(pad.pressed|pressed);
-    pad.paused=pause;
+    lag=received<0 || unsigned(received)>serial ? -1 : int(serial-unsigned(received));
+    pad.paused=command.pad.paused;
+    pad.held=pad.paused?0:command.pad.held;
+    pad.pressed=pad.paused?0:std::uint16_t(pad.pressed|command.pad.pressed);
     pad.input=std::uint16_t(sequence);
     setting=contrast;
     framing=view;
-    if(send(fd,&pad,sizeof pad,MSG_NOSIGNAL|MSG_DONTWAIT)==sizeof pad)pad.pressed=0;
+    command.pad=pad;
+    const auto size=direct?sizeof(command):sizeof(pad);
+    if(send(fd,&command,size,MSG_NOSIGNAL|MSG_DONTWAIT)==ssize_t(size))pad.pressed=0;
+}
+void Player::waitFrame(std::unique_lock<std::mutex>& lock){
+    // Let the phone see a new tick without waiting for a matrix scan. The
+    // duplicate pins the socket while another request can end the session.
+    const auto token=stream;
+    pollfd event{fcntl(fd,F_DUPFD_CLOEXEC,0),POLLIN,0};
+    lock.unlock();
+    const int ready=poll(&event,1,30);
+    if(event.fd>=0)close(event.fd);
+    lock.lock();
+    if(ready>0 && stream==token)tick(Clock::now());
 }
 void Player::tick(Clock::time_point now){
     reap();
@@ -127,11 +144,12 @@ void Player::tick(Clock::time_point now){
         if(size!=sizeof(Packet) || pending->samples>maxSamples || !pending->seq){
             stop();return;
         }
+        direct=pending->viewHeight&motionFlag;
+        pending->viewHeight&=~motionFlag;
         if(pending->seq!=serial+1)count=0;
         serial=pending->seq;count=std::min(capacity,count+1);
         history[serial%capacity]=std::move(pending);
         ++rateCount;lastFrame=now;
-        changed.notify_all();
     }
     if(now-lastRate>=1s){
         measured=rateCount/duration<double>(now-lastRate).count();
@@ -163,7 +181,9 @@ Batch Player::since(std::uint32_t after)const{
 // only the physical display shows the game.
 std::string Batch::encode(int quality,bool sound,bool latestOnly)const{
     std::string bytes;
-    const unsigned w=quality==2?width:width/2,h=quality==2?height:height/2;
+    // Mode 3 is an internal stream downshift for a congested phone link.
+    const unsigned w=quality==3?96:quality==2?width:width/2;
+    const unsigned h=quality==3?60:quality==2?height:height/2;
     const unsigned images=std::min<std::size_t>(quality==0?0:quality==2 || latestOnly?1:4,frames.size());
     unsigned samples=0;
     if(sound)for(auto& f:frames)samples+=f->samples;
@@ -178,7 +198,10 @@ std::string Batch::encode(int quality,bool sound,bool latestOnly)const{
         auto& f=*frames[i];
         bytes.append(reinterpret_cast<const char*>(f.palette.data()),512);
         if(quality==2)bytes.append(reinterpret_cast<const char*>(f.pixels.data()),width*height);
-        else {
+        else if(quality==3){
+            for(unsigned y=0;y<h;y++)for(unsigned x=0;x<w;x++)
+                bytes+=char(f.pixels[((2*y+1)*height/(2*h))*width+(2*x+1)*width/(2*w)]);
+        }else {
             auto pos=bytes.size();bytes.resize(pos+w*h);
             for(int y=0;y<height;y+=2)for(int x=0;x<width;x+=2)
                 bytes[pos++]=char(f.pixels[y*width+x]);

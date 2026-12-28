@@ -22,13 +22,23 @@ async function test(){
     p.on('request',req=>{
       if(measure&&/\/api\/(frame|preview|state)\b/.test(req.url()))preview++;
       if(req.url().includes('/api/game')){
-        const {op,held,pressed,seq,contrast,paused}=req.postDataJSON();
+        const {op,held,pressed,seq,contrast,paused,turn,aim,after}=req.postDataJSON();
         if(op==='stream')feeds.push(Date.now());
-        if(seq)seen.push({op,held,pressed,seq,contrast,paused});
+        if(seq)seen.push({op,held,pressed,seq,contrast,paused,turn,aim,after});
       }
     });
     p.on('response',r=>{if(r.url().includes('api/game')&&!r.ok())errors.push('HTTP '+r.status())});
     await p.addInitScript(()=>{
+      // Simulate a phone that stops acknowledging video while touch input
+      // still arrives. No proxy or external network is needed for this test.
+      const request=window.fetch;
+      window.fetch=(url,options)=>{
+        if(window.holdVideo&&String(url).includes('api/game')&&options?.body){
+          const data=JSON.parse(options.body);
+          if(data.op==='input')options={...options,body:JSON.stringify({...data,after:0})};
+        }
+        return request(url,options);
+      };
       window.report={images:0,samples:0,active:0,peak:0,stereo:0,underruns:0,lead:0};
       const paint=CanvasRenderingContext2D.prototype.putImageData;
       CanvasRenderingContext2D.prototype.putImageData=function(...args){
@@ -107,7 +117,23 @@ async function test(){
     await p.waitForTimeout(220);
     assert(seen.some(q=>(q.held&528)===528),'simultaneous forward and fire');
     assert(seen.some(q=>(q.held&656)===656),'turn while moving and firing');
+    assert(seen.some(q=>q.turn>=60&&q.after>0),'report proportional turn and video progress');
+    assert.equal(seen.at(-1).turn,0);
     assert(!seen.at(-1).held,'all fingers released');
+    const fine={...left,x:stick.x+stick.width*.6,y:stick.y+stick.height*.5};
+    await touch('touchStart',fine);await p.waitForTimeout(100);
+    await touch('touchEnd');await p.waitForTimeout(100);
+    assert(seen.some(q=>q.turn>0&&q.turn<35),'fine aiming with small deflection');
+    const glass=await p.locator('#gameView').boundingBox();
+    const aim={id:3,x:glass.x+glass.width*.25,y:glass.y+glass.height*.5};
+    await touch('touchStart',left);
+    await touch('touchStart',left,aim);
+    await touch('touchMove',left,{...aim,x:aim.x+glass.width*.25});
+    await p.waitForTimeout(120);
+    await touch('touchEnd');await p.waitForTimeout(140);
+    assert(seen.some(q=>(q.held&16)&&Math.abs(q.aim-256)<=4),'walk and drag the view to turn');
+    assert.equal(seen.at(-1).held,0);
+    assert(Math.abs(seen.at(-1).aim-256)<=4,'a repeated position does not add another turn');
     assert.equal(feeds.length,1,'one continuous downstream response');
     assert(seen.slice(beforeTouch).every(q=>q.op==='input'),'commands never wait for the media stream');
     // Walking over a pickup or changing weapons can restore the initial count.
@@ -195,6 +221,10 @@ async function test(){
     await p.locator('#gameQuality').click();
     await p.waitForFunction(()=>document.querySelector('#gameView').width===160);
     await p.keyboard.up('ArrowLeft');
+    await p.evaluate(()=>{window.holdVideo=true});
+    await p.waitForFunction(()=>document.querySelector('#gameView').width===96);
+    await p.evaluate(()=>{window.holdVideo=false});
+    await p.waitForFunction(()=>document.querySelector('#gameView').width===160);
     await p.locator('#gameStick').tap();
     measure=false;
     await p.locator('#gameExit').click();

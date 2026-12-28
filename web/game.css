@@ -81,7 +81,8 @@
   grid-area:screen;min-height:0;min-width:0;position:relative;display:grid;place-items:center;
   container-type:size;border-radius:14px;background:#060709;box-shadow:0 0 0 1px #333844,0 10px 24px #0004;overflow:hidden
 }
-#gamePad canvas {width:100%;height:100%;object-fit:contain;aspect-ratio:4/3;image-rendering:pixelated}
+#gamePad canvas {width:100%;height:100%;object-fit:contain;aspect-ratio:4/3;image-rendering:pixelated;
+  touch-action:none;cursor:ew-resize}
 @supports(width:1cqh) {
   #gamePad canvas {width:min(100cqw,133.333cqh);height:min(75cqw,100cqh);object-fit:fill}
 }

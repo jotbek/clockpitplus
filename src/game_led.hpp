@@ -46,10 +46,9 @@ inline void counters(Picture& rgb,const Status& status,int top=sceneRows){
     }
 }
 
-// Work in the energy domain of the two-plane panel. A logarithmic reference
-// keeps dim textures above black and leaves room above the wall midtones.
-// A bounded fraction of the scene histogram spreads similar shades apart.
-// The slider controls the slope about middle grey, independent of PWM.
+// Shape the light delivered by the two PWM planes. A stable reference
+// anchors exposure as we turn. The room histogram separates nearby shades.
+// Neither the HUD nor the phone's palette goes through this curve.
 class Contrast {
     std::array<std::array<std::uint8_t,256>,256> response{};
     std::array<float,256> reference{},adapted{};
@@ -57,10 +56,15 @@ class Contrast {
 public:
     Contrast(){
         for(int p=0;p<256;p++){
-            reference[p]=float(std::log1p(p/4.)/std::log1p(255./4));
+            reference[p]=float(p*395./(255.*(140+p)));
             for(int c=0;c<256;c++){
-                const double energy=p/255.*std::pow(c/255.,1.36);
-                response[p][c]=std::uint8_t(std::lround(255*std::pow(energy,1./hub75::CHANNEL_GAMMA)));
+                double energy=p*std::pow(c/255.,1.47);
+                // Near a native level use fewer isolated dither dots. Preserve
+                // a slope between levels and retain real black and white.
+                const double nearest=85*std::round(energy/85.);
+                if(nearest==85 || nearest==170)
+                    energy+=(nearest-energy)*std::max(0.,.58-std::abs(nearest-energy)/35.);
+                response[p][c]=std::uint8_t(std::lround(255*std::pow(energy/255.,1./hub75::CHANNEL_GAMMA)));
             }
         }
     }
@@ -69,36 +73,56 @@ public:
         const float gain=0.46f+.0135f*std::clamp(slider,0,100);
         std::array<unsigned,257> histogram{};
         std::array<std::uint8_t,4096> peak{};
-        for(int i=0;i<4096;i++){
-            peak[i]=std::max({rgb[3*i],rgb[3*i+1],rgb[3*i+2]});
+        for(int x=0;x<64;x++)for(int y=top;y<bottom;y++){
+            const int i=x*64+y;
+            auto* c=&rgb[3*i];
+            // RGB565 gives green an extra bit. Near-neutral stone otherwise
+            // develops green/magenta speckles as it crosses a PWM threshold.
+            const int high=std::max({c[0],c[1],c[2]}),low=std::min({c[0],c[1],c[2]});
+            if(low && high-low<=5)c[0]=c[1]=c[2]=std::uint8_t((c[0]+2*c[1]+c[2]+2)/4);
+            peak[i]=std::max({c[0],c[1],c[2]});
             if(peak[i])++histogram[peak[i]+1];
         }
         for(int i=1;i<=256;i++)histogram[i]+=histogram[i-1];
         std::array<int,256> level{};
         for(int p=1;p<256;p++){
             if(!initialized || fresh){
-                const int radius=2+p/8;
+                const int radius=6+p/8;
                 const int lo=std::max(0,p-radius),hi=std::min(256,p+radius+1);
                 const float rank=(histogram[lo]+histogram[hi])/(2.f*std::max(1u,histogram[256]));
-                const float target=.68f*reference[p]+.32f*rank;
+                const float target=.09f+.54f*reference[p]+.37f*rank;
                 adapted[p]=initialized?.87f*adapted[p]+.13f*target:target;
             }
             const float distance=adapted[p]-.5f;
             float light=.5f+distance*gain/(1+2*std::abs(distance)*(gain-1));
             // Taper into real black and retain isolated white flashes.
-            light=std::min(light,p/9.f);
+            light=std::min(light,p/29.f);
             light=std::max(light,(p-150)/105.f);
             level[p]=int(std::lround(255*light));
         }
         initialized=true;
-        for(int x=0;x<64;x++)for(int y=0;y<64;y++){
+        for(int x=0;x<64;x++)for(int y=top;y<bottom;y++){
             const int i=x*64+y,p=peak[i];
             if(p==0)continue;
-            const int l=level[p];
-            const int around=level[peak[x?i-64:i]]+level[peak[x<63?i+64:i]]
-                +level[peak[y>top?i-1:i]]+level[peak[y+1<bottom?i+1:i]];
-            // Sharpen boundaries, with a soft limit at both ends.
-            const int edge=std::clamp((4*l-around)/5,-std::min(28,l/3),std::min(28,(255-l)/3));
+            const int center=level[p];
+            const int left=level[peak[x?i-64:i]],right=level[peak[x<63?i+64:i]];
+            const int up=level[peak[y>top?i-1:i]],down=level[peak[y+1<bottom?i+1:i]];
+            // Smooth small differences only. Nearby walls must not bleed
+            // through a doorway or turn a thin sprite into the background.
+            const int dx=x?64:0,rx=x<63?64:0,dy=y>top?1:0,by=y+1<bottom?1:0;
+            const int corners=level[peak[i-dx-dy]]+level[peak[i+rx-dy]]
+                +level[peak[i-dx+by]]+level[peak[i+rx+by]];
+            const auto match=[&](int other){
+                const int d=other-center;
+                return d*std::max(0,32-std::abs(d))/32;
+            };
+            const int l=p==255?255:center+(match(left)+match(right)+match(up)+match(down))/4;
+            // The four diagonals carry half weight. Give silhouettes a
+            // stronger dark edge than the highlight on the other side.
+            const int local=4*l-left-right-up-down;
+            const int delta=local+(4*l-corners)/2;
+            const int boost=delta<0?std::min(0,delta+46)*2/3:std::max(0,delta-46)/3;
+            const int edge=std::clamp(boost,-std::min(50,l*2/5),std::min(26,(255-l)/2));
             const auto& row=response[l+edge];
             for(int c=3*i;c<3*i+3;c++)rgb[c]=row[(int(rgb[c])*255+p/2)/p];
         }

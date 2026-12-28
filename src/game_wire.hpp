@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <type_traits>
 
@@ -13,6 +14,15 @@ struct Pad {
     std::uint16_t held=0, pressed=0;
     std::uint16_t paused=0,input=0;
 };
+// A new helper advertises the extended socket message in viewHeight.
+// Existing helpers keep receiving the original eight-byte digital pad.
+inline constexpr std::uint32_t motionFlag=1u<<16;
+struct Controller {
+    Pad pad{};
+    std::int16_t turn=0;   // Stick deflection, -100 to 100.
+    std::uint16_t aim=0;   // Cumulative horizontal travel, modulo 65536.
+};
+static_assert(sizeof(Controller)==12 && offsetof(Controller,pad)==0);
 struct Status {
     std::int16_t health=-1,armor=-1,ammo=-1;
     std::uint16_t input=0;

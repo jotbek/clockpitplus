@@ -21,6 +21,7 @@ function gameAudioFrames(samples,rate,lead){
     ShiftLeft:1,ShiftRight:1,KeyM:2,Escape:3,KeyQ:12,KeyR:13,KeyX:15
   };
   let owner=null,stickId=null,latched=false,speaker=null,wakeLock=null;
+  let stickBox=null,stickTurn=0,aimDrag=null;
   let quality=get('gamePicture',1),audible=get('gameAudio',true);
   let contrast=get('gameContrast',38);
   let framing=get('gameFraming',1);
@@ -96,12 +97,17 @@ function gameAudioFrames(samples,rate,lead){
     $('gameMessage').hidden=!s;
     put('gameMessage',s);
   }
-  function describe(s){
+  function showRate(s){
     if(owner!==s)return;
     const ready=s.cursor>0;
     $('gameStatus').classList.toggle('ready',ready&&!s.paused&&!s.errors);
     put('gameStatus',s.errors?tr('Ponowne łączenie…','Reconnecting…'):!ready?tr('Uruchamianie…','Starting…'):
-        s.paused?tr('Pauza','Paused'):s.fps+' FPS · '+s.rtt+' ms');
+        s.paused?tr('Pauza','Paused'):s.fps+' FPS'+(s.rtt?' · '+s.rtt+' ms':''));
+  }
+  function describe(s){
+    if(owner!==s)return;
+    const ready=s.cursor>0;
+    showRate(s);
     showMessage(!ready?tr('Wczytywanie gry…','Loading game…'):s.paused?
         tr('Pauza · naciśnij ▶','Paused · press ▶'):!quality?
         tr('Obraz na matrycy 64 × 64','Playing on the 64 × 64 display'):'');
@@ -120,7 +126,7 @@ function gameAudioFrames(samples,rate,lead){
     const header=new DataView(buffer);
     const word=i=>header.getUint16(i,true);
     const cursor=header.getUint32(4,true),n=word(8),count=word(10),w=word(12),h=word(14);
-    if(word(0)!==0x5043||!((w===160&&h===100)||(w===320&&h===200))||
+    if(word(0)!==0x5043||!((w===160&&h===100)||(w===320&&h===200)||(w===96&&h===60))||
        count>4||buffer.byteLength!==16+4*n+count*(512+w*h))throw Error('Invalid game data');
     if(mode!==quality||s.paused)return;
     if(word(2)){clearImages();flushAudio()}
@@ -144,9 +150,31 @@ function gameAudioFrames(samples,rate,lead){
       headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,keepalive});
   }
   function payload(s,op){
-    const body={op,id:s.id,seq:++s.seq,held:s.held,pressed:s.pressed,paused:s.paused,contrast,framing};
+    const seq=++s.seq;
+    const body={op,id:s.id,seq,held:s.held,pressed:s.pressed,paused:s.paused,contrast,framing,
+      turn:stickTurn,aim:Math.round(s.aim)&65535,after:s.cursor};
+    // Keep short taps until a successful POST. A newer release may reach
+    // the Pi first on a mobile connection. The server deduplicates by seq.
+    if(s.edges.length)body.edges=s.edges.slice();
+    if(s.pressed){
+      s.edges.push([seq,s.pressed]);
+      if(s.edges.length>6)s.edges.shift();
+    }
+    s.sent[seq&63]={seq:seq&65535,at:now()};
     s.pressed=0;
     return body;
+  }
+  function accepted(s,seq){
+    while(s.edges.length&&s.edges[0][0]<=seq)s.edges.shift();
+  }
+  function frameAck(s,seq){
+    // The engine echoes the input seen by this tick. Count the return of
+    // the actual frame, including a queued stream, once per sequence.
+    const entry=s.sent[seq&63];
+    if(!entry||entry.seq!==seq)return;
+    s.sent[seq&63]=null;
+    s.rtt=Math.round(now()-entry.at);
+    showRate(s);
   }
   function setHUD(health=-1,armor=-1,ammo=-1){
     const show=health>=0&&armor>=0;
@@ -165,18 +193,22 @@ function gameAudioFrames(samples,rate,lead){
   // Send an edge independently of the picture stream. A small token bucket
   // coalesces rapid stick or slider moves within the 24 requests/s relay cap.
   // Normal presses never have to wait for a video response or a heartbeat.
-  function expedite(s,force=false){
+  function expedite(s,force=false,edge=false){
     if(!s.id||owner!==s)return;
     clearTimeout(s.heartbeat);
     const t=now();
-    s.credits=Math.min(4,s.credits+(t-s.budgetAt)/(s.polling?120:50));
+    s.urgent||=edge;
+    const period=s.polling?120:50;
+    s.credits=Math.min(6,s.credits+(t-s.budgetAt)/period);
     s.budgetAt=t;
-    const wait=Math.max(9-(t-s.fast),(1-s.credits)*(s.polling?120:50),s.inflight.size>=3?15:0);
+    // Reserve capacity for a press, reversal or release while dragging.
+    const wait=Math.max((s.urgent?3:40)-(t-s.fast),((s.urgent?1:3)-s.credits)*period,
+      s.inflight.size>=(s.urgent?5:3)?10:0);
     if(!force&&wait>0){
       s.heartbeat=setTimeout(()=>expedite(s),Math.ceil(wait));
       return;
     }
-    s.credits=Math.max(0,s.credits-1);s.fast=t;
+    s.credits=Math.max(0,s.credits-1);s.fast=t;s.urgent=false;
     const body=payload(s,'input'),controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),1450);
     s.inflight.add(controller);
@@ -184,11 +216,10 @@ function gameAudioFrames(samples,rate,lead){
       if(owner!==s)return;
       if(r.status===409)return leave(s,tr('Gra zakończona','Game ended'));
       if(!r.ok)throw Error('Controller disconnected');
-      s.rtt=Math.round(now()-t);
-      if(!s.polling){s.errors=0;describe(s)}
+      accepted(s,body.seq);
+      if(!s.polling&&s.errors){s.errors=0;describe(s)}
     }).catch(()=>{
       if(owner!==s||s.seq!==body.seq)return;
-      s.pressed|=body.pressed;
       if(!s.polling&&++s.errors>=5)leave(s,tr('Utracono połączenie z grą.','Lost game connection.'));
     }).finally(()=>{clearTimeout(timeout);s.inflight.delete(controller)});
     if(!s.polling&&!document.hidden)
@@ -208,7 +239,7 @@ function gameAudioFrames(samples,rate,lead){
     };
     watchdog(1800);
     try{
-      const response=await post({op:'stream',id:s.id,after:s.cursor,quality:mode,sound},feed.signal);
+      const response=await post({op:'stream',id:s.id,after:s.cursor,quality:mode,sound,adaptive:true},feed.signal);
       if(s.feed!==feed||owner!==s)return;
       if(response.status===409)return leave(s,tr('Gra zakończona','Game ended'));
       if(!response.ok||!response.body?.getReader)throw Error('Streaming unavailable');
@@ -234,6 +265,7 @@ function gameAudioFrames(samples,rate,lead){
           if(fps>=20&&fps<=72)s.fps=fps;
           setHUD(head.getInt16(8,true),head.getInt16(10,true),head.getInt16(12,true));
           unpack(s,packet.buffer.slice(16,need),mode);
+          frameAck(s,head.getUint16(6,true));
           if(!s.ready){s.ready=true;describe(s)}
           watchdog(1100);
           used=0;need=16;
@@ -256,7 +288,7 @@ function gameAudioFrames(samples,rate,lead){
     const period=s.paused?230:78;
     s.next=start+period;
     const timeout=setTimeout(()=>s.abort.abort(),2400);
-    const body={...payload(s,'sync'),after:s.cursor,quality:mode,sound:audible&&!s.paused};
+    const body={...payload(s,'sync'),quality:mode,sound:audible&&!s.paused};
     try{
       const response=await post(body,s.abort.signal);
       if(owner!==s)return;
@@ -269,7 +301,8 @@ function gameAudioFrames(samples,rate,lead){
       const status=response.headers.get('X-Game-Status');
       if(status)setHUD(...status.split(',').map(Number));
       if(fps>=20&&fps<=72)s.fps=fps;
-      s.rtt=Math.round(now()-start);
+      accepted(s,body.seq);
+      frameAck(s,Number(response.headers.get('X-Game-Input')));
       s.errors=0;
       unpack(s,buffer,mode);
       describe(s);
@@ -286,7 +319,7 @@ function gameAudioFrames(samples,rate,lead){
         s.timer=setTimeout(()=>pump(s),s.errors?260:Math.max(3,s.next-now()));
     }
   }
-  function update(s){
+  function update(s,analog=false){
     let bits=latched?2:0;
     for(const mask of touches.values())bits|=mask;
     for(const mask of keyboard.values())bits|=mask;
@@ -294,37 +327,45 @@ function gameAudioFrames(samples,rate,lead){
     s.pressed|=bits&~s.held;
     const changed=bits!==s.held;
     s.held=bits;
-    for(const button of buttons)button.dataset.down=String(!!(bits&(1<<Number(button.dataset.pad))));
-    pressed($('gameRun'),!!(bits&2));
-    if(changed)expedite(s);
+    if(changed||analog)expedite(s,false,changed);
+    if(changed){
+      for(const button of buttons)button.dataset.down=String(!!(bits&(1<<Number(button.dataset.pad))));
+      pressed($('gameRun'),!!(bits&2));
+    }
   }
   function centerStick(){
-    stickId=null;thumb.style.transform='';stick.dataset.down='false';
+    stickId=stickBox=null;stickTurn=0;thumb.style.transform='';stick.dataset.down='false';
   }
   function clearInput(s){
-    touches.clear();keyboard.clear();latched=false;centerStick();
-    s.held=s.pressed=0;update(s);
+    touches.clear();keyboard.clear();latched=false;centerStick();aimDrag=null;
+    s.held=s.pressed=0;s.edges.length=0;s.urgent=false;
+    for(const button of buttons)button.dataset.down='false';
+    pressed($('gameRun'),false);
   }
   function steer(e){
     if(!owner||owner.paused||stickId!==e.pointerId)return;
-    const r=stick.getBoundingClientRect();
+    const r=stickBox;
     let x=(e.clientX-r.left)/r.width*2-1,y=(e.clientY-r.top)/r.height*2-1;
     const length=Math.hypot(x,y);
     let bits=0;
-    if(length>.18){
-      if(Math.abs(x)>length*.38)bits|=1<<(x<0?6:7);
-      if(Math.abs(y)>length*.38)bits|=1<<(y<0?4:5);
-    }
+    // A small centre zone allows fine adjustments. A little hysteresis
+    // avoids a stream of press/release pairs along a diagonal.
+    const last=touches.get(e.pointerId)||0;
+    if(Math.abs(x)>Math.max(.11,Math.abs(y)*((last&192) ? .13 : .19)))bits|=1<<(x<0?6:7);
+    if(Math.abs(y)>Math.max(.14,Math.abs(x)*((last&48) ? .25 : .34)))bits|=1<<(y<0?4:5);
+    const turn=bits&192?Math.sign(x)*Math.min(100,Math.max(10,Math.round((Math.abs(x)-.06)*12)*10)):0;
+    const analog=turn!==stickTurn;
+    stickTurn=turn;
     const scale=53/Math.max(1,length);
     thumb.style.transform='translate('+x*scale+'%,'+y*scale+'%)';
-    touches.set(e.pointerId,bits);update(owner);
+    touches.set(e.pointerId,bits);update(owner,analog);
   }
   stick.onpointermove=steer;
   for(const node of [...buttons,stick]){
     node.onpointerdown=e=>{
       if(!owner||owner.paused||e.button!==0||(node===stick&&stickId!==null))return;
       e.preventDefault();node.setPointerCapture(e.pointerId);
-      if(node===stick){stickId=e.pointerId;stick.dataset.down='true';steer(e)}
+      if(node===stick){stickId=e.pointerId;stickBox=stick.getBoundingClientRect();stick.dataset.down='true';steer(e)}
       else {touches.set(e.pointerId,1<<Number(node.dataset.pad));update(owner)}
     };
     node.onpointerup=node.onpointercancel=node.onlostpointercapture=e=>{
@@ -335,9 +376,30 @@ function gameAudioFrames(samples,rate,lead){
     if(node!==stick)node.onclick=e=>{
       if(e.detail||!owner||owner.paused||e.pointerType)return;
       owner.pressed|=1<<Number(node.dataset.pad);
-      expedite(owner);
+      expedite(owner,false,true);
     };
   }
+  // Drag across the picture to aim independently of walking or firing.
+  // Cumulative travel lets a newer packet replace stale intermediate moves.
+  view.onpointerdown=e=>{
+    if(!owner||owner.paused||aimDrag||e.button!==0||!quality)return;
+    e.preventDefault();view.setPointerCapture(e.pointerId);
+    aimDrag={id:e.pointerId,x:e.clientX,scale:1024/Math.max(1,view.getBoundingClientRect().width),first:true};
+  };
+  view.onpointermove=e=>{
+    if(!owner||owner.paused||aimDrag?.id!==e.pointerId)return;
+    const dx=e.clientX-aimDrag.x;
+    if(!dx)return;
+    owner.aim=(owner.aim+dx*aimDrag.scale)%65536;
+    aimDrag.x=e.clientX;
+    expedite(owner,false,aimDrag.first);aimDrag.first=false;
+  };
+  view.onpointerup=view.onpointercancel=view.onlostpointercapture=e=>{
+    if(aimDrag?.id!==e.pointerId)return;
+    if(e.type==='pointerup')view.onpointermove(e);
+    aimDrag=null;
+    if(owner&&!owner.paused)expedite(owner,false,true);
+  };
   dialog.oncontextmenu=e=>e.preventDefault();
   dialog.oncancel=e=>{e.preventDefault();pause(owner,true)};
   const onKey=e=>{
@@ -435,7 +497,8 @@ function gameAudioFrames(samples,rate,lead){
     if(!state.power||!state.brightness)return toast(tr('Włącz ekran i zwiększ jasność.','Turn on the display and raise the brightness.'));
     if(state.stats?.panel_fault)return toast(tr('Sprawdź sterownik matrycy.','Check the display driver first.'));
     const s=owner={id:null,seq:0,cursor:0,held:0,pressed:0,paused:false,fast:-1000,next:0,
-      feed:null,stale:null,heartbeat:null,inflight:new Set(),credits:4,budgetAt:now(),ready:false,polling:false,
+      feed:null,stale:null,heartbeat:null,inflight:new Set(),credits:6,budgetAt:now(),ready:false,polling:false,
+      aim:0,edges:[],sent:[],urgent:false,
       fps:35,rate:16000,rtt:0,timer:null,abort:new AbortController(),errors:0,fetching:false};
     clearTimeout(pollTimer);++sequence;cancelFrames();
     put('gameTitle',state.game.title);paintSlider();setHUD();

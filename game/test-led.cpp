@@ -56,9 +56,50 @@ static void framing(){
     assert(menu.width==320 && menu.rows==48 && out[3*16]>0 && out[3*(63*64+16)]>0);
 }
 
+// Flat stone, adjacent light walls and a dark recess after actual PWM
+// quantization. All three channels share the hardware's spatial rank.
+static void surfaces(){
+    using namespace cp::game;
+    Picture picture{};
+    const unsigned shades[]={0,16,36,64,96,132,174,255};
+    for(int x=0;x<64;x++)for(int y=6;y<46;y++){
+        auto* rgb=&picture[3*(x*64+y)];
+        const unsigned value=shades[x/8];
+        rgb[0]=rgb[2]=value;
+        rgb[1]=value && value<255?value+4:value;
+    }
+    Contrast filter;
+    filter.apply(picture,defaultContrast,true,6,46);
+    hub75::Encoder encoder;
+    hub75::Frame frame;
+    encoder.encode(picture,0,frame,280,160);
+    assert(hub75::valid(frame));
+    int energy[8]{};
+    for(int x=0;x<64;x++)for(int y=0;y<64;y++){
+        const auto* rgb=&picture[3*(x*64+y)];
+        assert(rgb[0]==rgb[1] && rgb[0]==rgb[2]);
+        if(y<6 || y>=46)assert(!rgb[0]);
+        else energy[x/8]+=(encoder.weighted[rgb[0]]+encoder.rank[(y%16)*16+x%16])>>8;
+    }
+    assert(energy[0]==0 && energy[1]>75 && energy[7]==8*40*3);
+    for(int i=1;i<8;i++)assert(energy[i]>energy[i-1]+24);
+    // Pausing, changing the slider and returning must not alter exposure.
+    Picture again{};
+    again.fill(220);
+    const auto frozen=again;
+    filter.apply(again,38,false);
+    auto other=frozen;
+    filter.apply(other,100,false);
+    assert(again!=other);
+    other=frozen;
+    filter.apply(other,38,false);
+    assert(again==other);
+}
+
 int main(){
     using namespace cp::game;
     framing();
+    surfaces();
     Contrast curve;
     Picture ramp{};
     for(int x=0;x<64;x++)for(int y=0;y<64;y++)

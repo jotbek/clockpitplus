@@ -6,7 +6,8 @@ Use your own licensed `doom2.wad` or the free [Freedoom: Phase 2](https://freedo
 
 | Action | Touch | Keyboard |
 | --- | --- | --- |
-| Move and turn | Drag the stick, including diagonals | W / S and left / right arrows |
+| Move and turn | Push up or down to walk. Tilt sideways a little to aim or farther to turn quickly. | W / S and left / right arrows |
+| Aim while walking | Drag horizontally on the picture with a second thumb | Drag the picture with the mouse |
 | Strafe | L / R | A / D |
 | Fire | Hold Fire | Space |
 | Use, open a door, confirm | Use / OK | E or Enter |
@@ -15,7 +16,7 @@ Use your own licensed `doom2.wad` or the free [Freedoom: Phase 2](https://freedo
 | Map, game menu | Map, Menu | M, Esc |
 | Pause the player | Pause | P |
 
-**Smooth** shows the newest 160×100 picture as soon as it arrives. **Detail** sends 320×200 every third tick for small text. **LED only** keeps controls, counters and sound active while using less bandwidth. The header shows the Pi's game rate and the control request round trip.
+**Smooth** shows the newest 160×100 picture. If the phone falls behind, the Pi sends fewer pictures and can temporarily switch to 96×60. **Detail** sends 320×200 up to every third tick for small text. **LED only** keeps controls, counters and sound active while using less bandwidth. The header shows the engine rate and the time from sending input to receiving a game update that includes it. Screen refresh adds a little more time.
 
 Tap **LED 4:3** next to the counters to change how the matrix frames the picture. The phone always shows the whole frame. Pause to compare the same view. The controller remembers your choice.
 
@@ -33,11 +34,13 @@ Both displays show **heart** (health), **shield** (armor) and **round** (ammo). 
 
 [PrBoom](https://github.com/libretro/libretro-prboom/blob/d8d620e2fbf52b7d728ac06274dc1adb41ddbd84/libretro/libretro.c#L1508) presents the 320×200 buffer at 4:3. [Tanner Stokes](https://www.tannr.com/2023/08/14/64x64-led-matrix-doom/) used 64×40 for an entire frame on a Pi with a Matrix Bonnet. The [128×64 OLED port](https://github.com/monishramj/esp32-doom) combines spatial averaging, edge detection and dithering.
 
-Clockpit+ samples the area covered by each LED directly from the native frame. It separates the 32-row status strip when present, sharpens local edges and uses the matrix driver's fixed spatial dither. The counters bypass this processing. The test in [test-led.cpp](test-led.cpp) checks shape, thin-line coverage, menu edges, contrast and channel limits without a game file.
+Clockpit+ samples the area covered by each LED directly from the native frame. It separates the 32-row status strip when present, neutralizes small RGB565 color errors on gray walls and emphasizes the dark side of contours. A softer highlight curve leaves more room for differences between bright surfaces. The counters bypass this processing. The test in [test-led.cpp](test-led.cpp) checks shape, thin lines, menus, wall shading and channel limits without a game file.
 
 ## Optional setup
 
 The clock and simulator work without a player. Build the player on Linux with the [clock dependencies](../docs/setup.md#run-the-simulator), Git, Python 3, GCC, tar and binutils. Run from the project root as the account that runs Clockpit+. Use one build job on a Zero 2 W.
+
+For an existing installation with the pinned core and header, run `make -j1 all game`, restart Clockpit+ and refresh the browser. The new helper enables proportional turns and drag aiming. Older helpers retain digital steering.
 
 ```sh
 mkdir -p build

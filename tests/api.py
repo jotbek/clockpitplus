@@ -744,6 +744,9 @@ class SimulatorAPI(unittest.TestCase):
                 data = dict(op="sync", id=owner["id"], seq=1, held=0, pressed=0,
                             paused=False, quality=1, sound=True, after=0)
                 for bad in (dict(quality=3), dict(after=-1), dict(seq=False), dict(pressed=65536),
+                            dict(turn=-101), dict(turn=101), dict(turn=True), dict(aim=65536),
+                            dict(edges={}), dict(edges=[[1, 512]]), dict(seq=10, edges=[[2, 512]]*7),
+                            dict(seq=5, edges=[[2, 0]]), dict(seq=7, edges=[[3, 65536]]),
                             dict(contrast=-1), dict(contrast=101), dict(contrast=True), dict(contrast=3, tone=1),
                             dict(framing=-1), dict(framing=3), dict(framing=1.5),
                             dict(held=-1), dict(sound="1"), dict(paused=1), dict(tone=3), dict(other=0)):

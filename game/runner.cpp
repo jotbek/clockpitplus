@@ -31,6 +31,7 @@ bool done=false,gotVideo=false;
 int phase=0,sumLeft=0,sumRight=0;
 double fps=35;
 std::uint16_t active=0;
+int mouseX=0;
 std::array<std::int16_t,65536> colorIndex;
 
 void logMessage(retro_log_level level,const char *format,...){
@@ -73,7 +74,7 @@ bool environment(unsigned cmd,void *data){
         static const retro_variable options[]={
             {"prboom-resolution","320x200"},{"prboom-render_threads","OFF"},
             {"prboom-renderer","software"},{"prboom-color_format","16bits"},
-            {"prboom-find_recursive_on","disabled"},{"prboom-mouse_on","disabled"},
+            {"prboom-find_recursive_on","disabled"},{"prboom-mouse_on","enabled"},
             {"prboom-mmap_wads","enabled"},{"prboom-sound_samplerate","32000"},
             {"prboom-rumble","disabled"},{"prboom-complevel","-1"}
         };
@@ -90,6 +91,8 @@ bool environment(unsigned cmd,void *data){
     }
 }
 std::int16_t input(unsigned port,unsigned device,unsigned index,unsigned id){
+    if(!port && !index && device==RETRO_DEVICE_MOUSE && id==RETRO_DEVICE_ID_MOUSE_X)
+        return std::int16_t(mouseX);
     if(port || index || device!=RETRO_DEVICE_JOYPAD)return 0;
     if(id==RETRO_DEVICE_ID_JOYPAD_MASK)return std::int16_t(active);
     return id<16 && (active&(1u<<id));
@@ -180,14 +183,24 @@ void run(const fs::path& wad){
     timing(av);
     std::fprintf(stderr,"Clockpit+ player ready at %.2f fps, stereo effects only\n",fps);
     auto next=Clock::now(),lastPad=next;
+    const bool extended=std::getenv("CLOCKPIT_DIRECT_PAD")!=nullptr;
+    int turn=0;
+    unsigned aim=0;
     while(!done){
         const auto now=Clock::now();
+        int travel=0;
         for(;;){
-            Pad incoming;
-            const auto size=recv(socketFd,&incoming,sizeof(incoming),MSG_DONTWAIT|MSG_TRUNC);
+            Controller command{};
+            const auto size=recv(socketFd,&command,sizeof(command),MSG_DONTWAIT|MSG_TRUNC);
             if(size<0 && (errno==EAGAIN || errno==EWOULDBLOCK))break;
             if(size<0 && errno==EINTR)continue;
-            if(size!=sizeof(incoming)){done=true;break;}
+            if(size!=sizeof(Pad) && size!=sizeof(Controller)){done=true;break;}
+            const auto& incoming=command.pad;
+            // A missed HTTP update is recovered by the next absolute reading.
+            if(!pad.paused && !incoming.paused && now-lastPad<=350ms)
+                travel+=int((command.aim-aim+32768u)&65535u)-32768;
+            aim=command.aim;
+            turn=command.turn;
             lastPad=now;
             pad.pressed|=incoming.pressed | (incoming.held & ~pad.held);
             pad.held=incoming.held;pad.paused=incoming.paused;
@@ -201,6 +214,20 @@ void run(const fs::path& wad){
             next=Clock::now();continue;
         }
         active=pad.held|pad.pressed;pad.pressed=0;
+        // A reversal between two ticks must not cancel both directions.
+        for(unsigned pair:{0x30u,0xc0u,0xc00u})
+            if((active&pair)==pair)active=(active&~pair)|(pad.held&pair);
+        mouseX=0;
+        if(packet.status.visible()){
+            // The core ramps up digital turns for six tics. Its native mouse
+            // input applies a proportional turn on the very next tic instead.
+            // Retain the normal direction keys in menus.
+            const int direction=int(bool(active&128))-int(bool(active&64));
+            const int speed=turn?std::clamp(std::abs(turn)*54/100,4,54):40;
+            const int step=(active&2)?std::min(speed*2,80):speed;
+            mouseX=std::clamp(direction*step+travel,-1024,1024);
+            active&=~0xc0u;
+        }
         packet.samples=0;
         retro_run();
         if(gotVideo && !done){
@@ -210,6 +237,7 @@ void run(const fs::path& wad){
             const auto rows=status?status(values):0;
             // Earlier cores return 1 when the default 32-row strip is present.
             packet.viewHeight=(rows==1 || rows==168)?168:height;
+            if(extended)packet.viewHeight|=motionFlag;
             if(rows){
                 packet.status.health=std::int16_t(std::clamp(values[0],0,999));
                 packet.status.armor=std::int16_t(std::clamp(values[1],0,999));

@@ -426,17 +426,17 @@ struct GameFeed {
     App& app;
     const std::string id;
     const std::uint64_t token;
-    unsigned cursor,lastPicture=0;
+    unsigned cursor,lastPicture=0,lastInput=0,gap=1,lastChange=0,slow=0;
     const int quality;
-    const bool sound;
+    const bool sound,adaptive;
+    bool compact=false;
     z_stream codec{};
     bool compressed=false;
 
-    GameFeed(App& a,std::string owner,unsigned after,int mode,bool audio,bool compress)
+    GameFeed(App& a,std::string owner,unsigned after,int mode,bool audio,bool adapt,bool compress)
         :app(a),id(std::move(owner)),token(++a.player.stream),cursor(after),
-         quality(mode),sound(audio){
+         quality(mode),sound(audio),adaptive(adapt){
         compressed=compress && deflateInit(&codec,Z_BEST_SPEED)==Z_OK;
-        app.player.changed.notify_all();
     }
     ~GameFeed(){if(compressed)deflateEnd(&codec);}
     bool send(httplib::DataSink& sink,std::string bytes,bool end=false){
@@ -459,21 +459,44 @@ struct GameFeed {
         auto& player=app.player;
         std::unique_lock<std::mutex> lock(app.guard);
         const auto ended=[&]{return app.stop || token!=player.stream || !player.owns(id);};
-        const bool ready=player.changed.wait_for(lock,1800ms,[&]{
-            const auto* p=player.latest();
-            return ended() || (p && p->seq!=cursor);
-        });
-        if(!ready || ended()){lock.unlock();return send(sink,{},true);}
+        const auto limit=Time::now()+1800ms;
+        while(!ended() && (!player.latest() || player.latest()->seq==cursor)){
+            if(Time::now()>=limit){lock.unlock();return send(sink,{},true);}
+            player.waitFrame(lock);
+        }
+        if(ended()){lock.unlock();return send(sink,{},true);}
         const auto batch=player.since(cursor);
         const auto status=player.latest()->status;
         const auto fps=unsigned(player.rate()+.5);
+        // The controller echoes the last complete frame it received. Empty
+        // the video backlog before it hides a turn or a shot. The sound and
+        // HUD still travel on every tick. Probe higher rates gradually.
+        if(player.inputSequence()!=lastInput){
+            lastInput=player.inputSequence();
+            const int lag=player.videoLag();
+            // Ignore one brief scheduling jitter. A genuinely stalled reader
+            // needs immediate relief even on the first report.
+            slow=lag>=5?slow+1:0;
+            if(adaptive && quality==1 && lag>=6 && !compact){
+                compact=true;lastChange=batch.cursor;
+            }
+            const unsigned target=lag>=13?7:lag>=9?5:lag>=7?3:lag>=5?2:1;
+            if(target>gap && (lag>=7 || slow>=2)){gap=target;lastChange=batch.cursor;}
+            else if(gap>1 && lag>=0 && lag<=3 && batch.cursor-lastChange>=24){
+                --gap;lastChange=batch.cursor;
+            }
+            if(compact && gap==1 && lag<=3 && batch.cursor-lastChange>=105){
+                compact=false;lastChange=batch.cursor;
+            }
+        }
         lock.unlock();
         cursor=batch.cursor;
         // A full-size Detail image costs three ticks' bandwidth. Keep
         // sending sound, inputs and status between those larger pictures.
-        const bool picture=quality==1 || (quality==2 && (!lastPicture || cursor-lastPicture>=3));
+        const unsigned interval=compact?(gap+1)/2:gap*(quality==2?3:1);
+        const bool picture=quality && (!lastPicture || cursor-lastPicture>=interval);
         if(picture)lastPicture=cursor;
-        const auto payload=batch.encode(picture?quality:0,sound,true);
+        const auto payload=batch.encode(picture?(compact?3:quality):0,sound,true);
         std::string bytes;
         bytes.reserve(16+payload.size());
         auto word=[&](unsigned v){bytes+=char(v&255);bytes+=char((v>>8)&255);};
@@ -747,13 +770,14 @@ void serve(App& a,int port,const std::string& state_file) {
                 a.player.stop();a.recent.clear();a.plan();r.status=204;return;
             }
             if(op=="stream"){
-                keys(body,{"op","id","after","quality","sound"});
+                keys(body,{"op","id","after","quality","sound","adaptive"});
                 const auto after=integer(body.at("after"),0,2147483647);
                 const auto quality=integer(body.at("quality"),0,2);
                 const bool sound=body.at("sound").get<bool>();
                 std::lock_guard<std::mutex> lock(a.guard);
                 if(!a.player.owns(id)){r.status=409;return;}
-                auto feed=std::make_shared<GameFeed>(a,id,after,quality,sound,q.get_param_value("deflate")=="1");
+                auto feed=std::make_shared<GameFeed>(a,id,after,quality,sound,body.value("adaptive",false),
+                                                      q.get_param_value("deflate")=="1");
                 if(feed->compressed)r.set_header("Content-Encoding","deflate");
                 r.set_header("X-Accel-Buffering","no");
                 r.set_chunked_content_provider("application/octet-stream",
@@ -761,28 +785,45 @@ void serve(App& a,int port,const std::string& state_file) {
                 return;
             }
             check(op=="sync" || op=="input");
-            keys(body,{"op","id","seq","held","pressed","paused","after","quality","sound","tone","contrast","framing"});
+            keys(body,{"op","id","seq","held","pressed","paused","after","quality","sound",
+                       "tone","contrast","framing","turn","aim","edges"});
             const auto sequence=integer(body.at("seq"),1,2147483647);
-            const auto held=integer(body.at("held"),0,65535);
-            const auto pressed=integer(body.at("pressed"),0,65535);
-            const auto paused=body.at("paused").get<bool>();
+            game::Controller cmd;
+            cmd.pad.held=integer(body.at("held"),0,65535);
+            cmd.pad.pressed=integer(body.at("pressed"),0,65535);
+            cmd.pad.paused=body.at("paused").get<bool>();
+            if(body.contains("turn"))cmd.turn=integer(body.at("turn"),-100,100);
+            if(body.contains("aim"))cmd.aim=integer(body.at("aim"),0,65535);
+            std::vector<std::pair<unsigned,int>> edges;
+            if(body.contains("edges")){
+                const auto& items=body.at("edges");
+                check(items.is_array() && items.size()<=6);
+                for(const auto& item:items){
+                    check(item.is_array() && item.size()==2);
+                    edges.emplace_back(integer(item[0],1,sequence-1),integer(item[1],1,65535));
+                }
+            }
             const auto tone=body.contains("tone")?integer(body.at("tone"),0,2):0;
             const auto view=body.contains("framing")?game::Framing(integer(body.at("framing"),0,2)):game::Framing::Square;
             check(!body.contains("tone") || !body.contains("contrast"));
             const auto contrast=body.contains("contrast")?integer(body.at("contrast"),0,100):
                 (tone==2?-1:tone==1?0:game::defaultContrast);
-            const auto after=op=="sync"?integer(body.at("after"),0,2147483647):0;
+            const auto after=op=="sync" || body.contains("after")?integer(body.at("after"),0,2147483647):-1;
             const auto quality=op=="sync"?integer(body.at("quality"),0,2):0;
             const bool sound=op=="sync" && body.at("sound").get<bool>();
             std::unique_lock<std::mutex> lock(a.guard);
             if(!a.player.owns(id)){r.status=409;return;}
-            a.player.control(sequence,held,pressed,paused,contrast,view);
+            // If a release overtakes its press, deliver the missed tap once.
+            for(const auto& [seq,mask]:edges)
+                if(seq>a.player.inputSequence())cmd.pad.pressed|=mask;
+            a.player.control(sequence,cmd,contrast,view,after);
             if(op=="input"){r.status=204;return;}
             const auto batch=a.player.since(after);
             const int fps=int(a.player.rate()+.5);
             const auto status=a.player.latest()?a.player.latest()->status:game::Status{};
             lock.unlock();
             r.set_header("X-Game-Fps",std::to_string(fps));
+            r.set_header("X-Game-Input",std::to_string(status.input));
             r.set_header("X-Game-Status",std::to_string(status.health)+","+std::to_string(status.armor)+","+std::to_string(status.ammo));
             binary(r,batch.encode(quality,sound,body.contains("contrast")),q.get_param_value("deflate")=="1");
         }catch(const std::exception&){r.status=400;json(r,{{"error","Invalid game request"}});}
