@@ -1,34 +1,44 @@
 # Clockpit+
 
-Zegar i 24 moduły na matrycę RGB 64×64. Silnik C++17 działa na Raspberry Pi Zero 2 W. Telefon służy jako pilot i podgląd na żywo. Panel WWW po polsku i angielsku działa bez usług zewnętrznych. Symulator uruchomisz też na komputerze z Linuksem.
+A 64×64 RGB matrix clock with 24 scenes and a phone remote. The C++17 renderer runs on a Raspberry Pi Zero 2 W. The web panel starts in English and includes an optional Polish translation. A Linux simulator lets you try the controls without a matrix.
 
-![Czarna dziura, Meduza i Noc nad miastem. Klatki z silnika C++.](docs/showcase.gif)
+![Black hole, Jellyfish and Fireworks over the city rendered by the C++ engine](docs/showcase.gif)
 
-Do zestawu z Pi Zero 2 W i Bonnetem przygotowałem [obudowę na biurko](case/README.md). W katalogu są projekty Bambu Studio dla P2S i PETG, części STL, złożenie STEP i mała próbka do sprawdzenia wymiarów matrycy.
+[Run the simulator](#run-the-simulator) · [Wire the matrix](#wire-the-matrix) · [Deploy on a Pi](deploy/README.md) · [Print the enclosure](case/README.md)
 
-<a href="case/README.md"><img src="case/clockpit.png" alt="Wizualizacja obudowy z modułem Czarna dziura" width="510"></a>
+## Design your clock
 
-<img src="docs/aurora-mobile.png" alt="Panel Clockpit+ na telefonie z podglądem zorzy polarnej" width="300">
+Open **Control → Clock style**. The editor previews your changes on the current animation. The Pi renders the draft with the same code it uses for the LEDs. **Apply** saves the style on the Pi. Close the dialog to discard the draft.
 
-## Co można wyświetlić
+<img src="docs/aurora-mobile.png" alt="Clockpit+ phone remote with a digital clock over the Northern lights scene" width="300"> <img src="docs/clock-style.png" alt="Clock editor with a draggable preview, position grid, fonts and opacity sliders" width="300">
 
-Przeniosłem 18 modułów z [Clockpita dla Pico W](https://github.com/jotbek/clockpit/tree/78124ce669c52797c88773343a757a4cafceb1f4). Sceny korzystają z pełnych 4096 pikseli. Zegar używa czasu systemowego Linuksa ze strefą `Europe/Warsaw` i obsługą zmiany czasu.
+- **Layout** can follow the scene automatically, place hours and minutes on one line, or stack the two pairs of digits.
+- **Position** works by dragging the clock in the preview, tapping a point in the nine-position grid, or using the arrow keys with the preview focused. Choosing a position switches to manual layout. The editor uses the logical screen before panel rotation.
+- **Font** offers Pixel, Mono and Digital. **Size** offers Auto and four fixed sizes from S through XL.
+- **Opacity** fades the whole clock. **Backdrop** dims the animation behind the digits independently. Set Backdrop to 0% for a clear background.
+- **Show clock over animations** controls the overlay. The standalone Clock uses the same style and keeps its seconds track. Device pages and temporary Studio clips use their own layouts.
 
-| Grupa | Moduły |
+Use **Reset → Apply** to restore the original style. Saved scenes and configuration backups include the clock style. Older backups still load.
+
+## Scenes and controls
+
+Clockpit+ brings 18 scenes from [Clockpit for Pico W](https://github.com/jotbek/clockpit/tree/78124ce669c52797c88773343a757a4cafceb1f4) to a 4,096-pixel display. The default time zone is `Europe/Warsaw` with automatic daylight saving time transitions.
+
+| Group | Scenes |
 | --- | --- |
-| Czas i sieć | Zegar, Cykl dnia, Adres sieciowy |
-| Ruch i geometria | Tunel 3D, Pulsar 3D, Torus 3D, Spirala, Odbicia, Labirynt, Mandelbrot |
-| Światło i symulacje | Ognista plazma, Gra w życie, Cyfrowy deszcz, Kolorowy wir, Lawa, Kominek, Tęcza, Choinka |
-| Nowe animacje | Zorza polarna, Lot nad górami, Czarna dziura, Meduza, Noc nad miastem |
-| Diagnostyka | Device stats |
+| Time and network | Clock, Day cycle, Network address |
+| Motion and geometry | Tunnel 3D, Pulsar 3D, Donut, Spiral, Bounce, Maze, Mandelbrot |
+| Color and simulation | Fire plasma, Game of Life, Matrix rain, Color vortex, Lava, Fireplace, Rainbow, Christmas tree |
+| Clockpit+ originals | Northern lights, Terrain flight, Black hole, Jellyfish, Fireworks over the city |
+| Diagnostics | Device stats |
 
-W galerii wybierzesz scenę lub zbudujesz pokaz. Możesz zmienić jasność, tempo i obrót, wstrzymać animację, włączyć zegar na tle sceny lub wywołać specjalny efekt w Tunelu i Pulsarze. Pixel Studio wyświetla tekst, rysunki, zdjęcia oraz animacje do czterech klatek. Po upływie ustawionego czasu wraca poprzednia scena.
+Choose a favorite, build a slideshow, adjust brightness and speed, rotate the screen or pause a scene. Tunnel and Pulsar have interactive effects. Pixel Studio can display text, pixel art, photos or a short animation of up to four frames. The previous scene resumes when the Studio timer expires.
 
-Interfejs działa w przeglądarce. HTML, CSS i JavaScript znajdują się w [web](web/). Obsługę fizycznych przycisków, wgrywanie skryptów na Pico i osobny symulator Tk zastępują pilot WWW, aktualizacja programu na Linuksie i tryb `--simulate`. Python jest potrzebny do testów HTTP i opcjonalnego przygotowania strony starszego urządzenia.
+The [web panel](web/) bundles the HTML, CSS and JavaScript it needs. All controls work from the phone without physical buttons. Python is used for the HTTP tests and the optional device switch on the classic page.
 
-## Uruchomienie bez matrycy
+## Run the simulator
 
-Na Debianie 13 lub Raspberry Pi OS Trixie zainstaluj zależności i uruchom program w katalogu repozytorium.
+On Debian 13 or Raspberry Pi OS Trixie, install the dependencies and build in the checkout.
 
 ```sh
 sudo apt install git g++ make pkg-config libcpp-httplib-dev nlohmann-json3-dev libssl-dev python3
@@ -39,40 +49,55 @@ make test
 make simulate
 ```
 
-Otwórz [panel lokalny](http://127.0.0.1:8080/). Ten tryb działa bez GPIO i nasłuchuje tylko na komputerze lokalnym. Zakończ go przez Ctrl+C. Jeśli chcesz zachować ustawienia i użyć innego portu, uruchom program tak.
+Open the [local panel](http://127.0.0.1:8080/). The simulator listens on loopback and leaves GPIO untouched. Press Ctrl+C to stop it. To persist settings and use another port, run the following command instead of `make simulate`.
 
 ```sh
 mkdir -p .state
 ./build/clockpitplus --simulate --port 8081 --state .state/settings.json
 ```
 
-Testy sprawdzają m.in. kompletność scen, zgodność klatek Tunelu, kodowanie HUB75, odtwarzanie, przetwarzanie obrazów, sterowanie, zapis ustawień i uprawnienia API. Kompiluj na urządzeniu docelowym ze względu na `-march=native`. Pojedyncze zadanie kompilacji ogranicza zużycie RAM na Pi Zero 2 W.
+Tests cover the scene catalog, reference frames for Tunnel, all clock fonts and sizes, transparency, positioning, preview accuracy, playback, Studio, settings migration, HTTP authorization, brightness and HUB75 fault handling. Build on the target device because the Makefile uses `-march=native`. A single build job limits memory use on the Pi Zero 2 W.
 
-## Matryca i instalacja
+## Wire the matrix
 
-Sprawdzony zestaw to Pi Zero 2 W, Adafruit RGB Matrix Bonnet i jeden panel P2.5-2020-32S-64x64-S2 ze skanowaniem 1/32 i linią E. Przed podłączeniem sprawdź wersję płytki, połączenie linii E, zasilanie i wejście sygnału według [dokumentacji Adafruit](https://learn.adafruit.com/adafruit-rgb-matrix-bonnet-for-raspberry-pi/pinouts). Sterownik używa GPIO 4 dla OE i pozostawia GPIO 18 jako wejście. Pełne przypisanie linii znajdziesz w [hub75_gpio.hpp](src/hub75_gpio.hpp).
+The tested setup uses a Raspberry Pi Zero 2 W, an Adafruit RGB Matrix Bonnet and one P2.5-2020-32S-64x64-S2 HUB75E panel with 1/32 scan and row address E.
 
-W trybie `--display` proces wymaga zgodnego modelu, dostępu do `/dev/gpiomem` i konfiguracji pośrednika HTTPS. [Instrukcja wdrożenia](deploy/README.md) opisuje autostart, prywatne połączenie z serwerem i wybór między dwoma urządzeniami w jednej domenie.
+**Shut down the Pi and unplug DC and USB before touching the wiring.** Follow the [Adafruit assembly instructions](https://learn.adafruit.com/adafruit-rgb-matrix-bonnet-for-raspberry-pi?view=all) and check the labels on your board.
 
-## Jak czytać pomiary
+![A 5 V supply feeds the Bonnet. Red and black wires go to the matrix power socket and the HUB75 ribbon goes to the panel input.](docs/wiring.svg)
 
-Moduł **Device stats** pokazuje po angielsku dziewięć ekranów na matrycy i w podglądzie telefonu. Przy normalnej szybkości ekran zmienia się co cztery sekundy. W zakładce Pomiary dostępne są też wykresy i eksport CSV. Brak odczytu jest oznaczony jako niedostępny.
+1. Check the [Bonnet pinout](https://learn.adafruit.com/adafruit-rgb-matrix-bonnet-for-raspberry-pi/pinouts) and the E jumper for 64×64 operation.
+2. Connect the matrix power harness to the Bonnet screw terminals. Red runs from **+** to **VCC / +5V** and black runs from **−** to **GND** on the matrix. Check the four-pin connector and polarity at both ends.
+3. Connect the 16-pin ribbon to **IN / INPUT**. Leave OUT free for a single panel. The ribbon carries signals. The panel needs the separate power harness even when the Pi and Bonnet LEDs are lit.
+4. Check your 5 V DC supply, connector polarity, cable rating and capacity for the combined load before powering up. A lit panel with an absent or loose power harness can show dim blue, red-tinted graphics or unstable colors. Stop the driver and disconnect power before troubleshooting.
 
-- **FPS** mierzy nowe klatki przekazane do wyświetlenia. Cel to 50 kl./s. **Hz** podaje liczbę pełnych przebiegów skanowania matrycy na sekundę. Ten sam obraz może zostać przesłany kilka razy.
-- **Czas klatki** obejmuje przygotowanie obrazu i kodowanie danych. Odwrotność tego czasu nie wyznacza liczby klatek widocznych na panelu.
-- **Obciążenie** obejmuje CPU, temperaturę, taktowanie, pamięć RAM, pamięć procesu, kartę SD, czas pracy i średnie obciążenie systemu. Dane sieciowe obejmują Wi-Fi, ruch, adres IP i stan synchronizacji zegara.
-- **V CORE** pochodzi z [`vcgencmd measure_volts core`](https://www.raspberrypi.com/documentation/computers/os.html#vcgencmd) i opisuje rdzeń procesora. Do pomiaru wejścia 5 V na tym zestawie potrzebny jest zewnętrzny miernik. API zwraca `input_v: null`. Same flagi `get_throttled` nie potwierdzają napięcia na złączu panelu. Zobacz [informacje o zasilaniu Raspberry Pi](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#power-supply).
+The default driver controls output enable (OE) on GPIO 4. A Bonnet with the separate GPIO 4–18 quality jumper can use [hardware PWM](deploy/README.md#5-optional-hardware-pwm) to keep OE pulses short even during Linux scheduling delays. The scanner then uses GPIO 18 for PWM and GPIO 4 for feedback. See [the GPIO map](src/hub75_gpio.hpp) and [deployment guide](deploy/README.md) for autostart, rollback, the HTTPS relay and switching between two clocks.
 
-[Enkoder](src/hub75_frame.hpp) dzieli wiersze na grupy do 80 składowych RGB jednocześnie, stosuje dwie płaszczyzny PWM i przenosi błąd kwantyzacji między przebiegami. [Sterownik](src/panel.cpp) oddziela renderowanie od skanowania. W próbie na Pi Zero 2 W Tunel osiągnął około 50 kl./s i 68 Hz. Pełnoekranowe Tęcza i Kolorowy wir wymagały więcej przesłań na wiersz i osiągnęły około 37–38 kl./s. Limit składowych jest ograniczeniem programowym. Rzeczywisty pobór prądu zależy od sprzętu i wymaga pomiaru.
+## Brightness and telemetry
 
-## Diagnostyka wygaszenia
+The brightness slider spans **0–255**. Tap the percentage to enter an exact value. In hardware PWM mode, the scanner shortens the light pulse first and applies any remaining dimming to the color-corrected data. This preserves color detail at low settings. The selected installation profile sets the maximum pulse duration. The [encoder](src/hub75_frame.hpp) splits dense rows to limit each pulse to 80 simultaneous RGB channels. Actual supply current requires an external measurement.
 
-W zakładce **Pomiary → Wyświetlacz** licznik „Błędy skanowania” pokazuje liczbę odrzuconych przebiegów od startu procesu. Te same informacje udostępnia `api/state` w polach `stats.scan_errors` i `stats.panel_fault`. Podgląd WWW pochodzi z bufora grafiki, więc sam podgląd nie potwierdza świecenia diod.
+**Device stats** cycles through nine English pages. At normal speed each page stays visible for four seconds. The phone's **Telemetry** page also offers charts and CSV export.
 
-Jeżeli sterownik wykryje pojedynczy brak wysokiego poziomu CLK przy przesuwaniu danych, wygasza wyjście i odrzuca bieżący skan. Po sprawdzeniu trybu pinów i stabilnego stanu wygaszenia kolejny skan zaczyna od początku. Ponowny błąd w ciągu 5 s, błąd innej linii, nieprawidłowa klatka lub niestabilny stan spoczynkowy blokują wyjście do restartu usługi. Panel WWW pozostaje dostępny i pokazuje ostrzeżenie.
+- **FPS** counts new animation frames delivered for display. The target is 50 frames per second. **Scan rate** counts complete matrix refreshes per second. A frame may be scanned more than once. Dense scenes can require more transfers and run slower.
+- **Frame time** covers rendering and encoding. The phone preview has its own update rate and reads the RGB buffer before physical dimming.
+- **System** readings cover CPU, temperature, clock frequency, memory, storage, uptime and load. Network readings cover Wi-Fi, traffic, IP address and time synchronization.
+- **V CORE** uses [`vcgencmd measure_volts core`](https://www.raspberrypi.com/documentation/computers/os.html#vcgencmd) to report processor core voltage. This setup has no 5 V input sensor. The API returns `input_v: null`. The [Raspberry Pi power indicators](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#power-supply) cannot replace a meter at the matrix connector.
 
-W razie blokady sprawdź `journalctl -b -u clockpitplus -n 40`. Wpis HUB75 podaje fazę skanowania, współrzędne i różnicę między oczekiwanym a odczytanym stanem linii BCM. Przykładowo `xor=00020000` wskazuje GPIO 17 (CLK). Przed sprawdzaniem przewodów zamknij system i odłącz zasilanie. Po usunięciu przyczyny można uruchomić sterownik ponownie poleceniem `sudo systemctl restart clockpitplus`.
+## Troubleshooting
 
-## Licencja
+**Telemetry → Display → Scan errors** counts scans discarded since the process started. The API exposes `stats.scan_errors` and `stats.panel_fault`. The preview can keep updating while the physical output is locked.
 
-[MIT](LICENSE). Projekt bazuje na [jotbek/clockpit](https://github.com/jotbek/clockpit).
+A single missing CLK or LAT edge discards the scan with OE inactive. If the bus returns to a verified idle state, the next scan starts over with a complete row. A second fault within five seconds, another signal fault, an invalid frame or an unstable idle state locks the output until the service restarts.
+
+Inspect `journalctl -b -u clockpitplus -u 'clockpitplus-pwm@*' -n 40`. A HUB75 fault includes the scan phase, coordinates and the difference between expected and observed BCM levels. For example, `xor=00020000` identifies GPIO 17 (CLK). After correcting the cause, restart with `sudo systemctl restart clockpitplus`.
+
+## Desktop enclosure
+
+The [PETG enclosure](case/README.md) includes editable Bambu Studio projects for the P2S, STEP and STL files, a fit gauge and assembly instructions. Start with the small gauge to check your panel variant.
+
+<a href="case/README.md"><img src="case/clockpit.png" alt="Vented desktop enclosure showing the Black hole scene" width="510"></a>
+
+## License
+
+[MIT](LICENSE). Based on [jotbek/clockpit](https://github.com/jotbek/clockpit).

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="820" viewBox="0 0 1100 820" role="img" aria-labelledby="title info">
+  <title id="title">Wiring the 64×64 matrix</title>
+  <desc id="info">A single 5 V DC supply feeds the Bonnet. Red connects plus to VCC, black connects minus to GND. The HUB75 ribbon connects to IN.</desc>
+  <style>text{font-family:"Segoe UI",Arial,sans-serif;fill:#162635;font-weight:600}.w{fill:white}.h{font-size:30px;font-weight:700}.tag{font-size:19px;letter-spacing:1.6px}.d{fill:#baebde}.m{font-size:24px}.s{font-size:21px}.c{text-anchor:middle}.bold{font-weight:750}</style>
+  <rect width="1100" height="820" fill="#f3f6f7"/>
+  <text x="44" y="52" class="tag" style="fill:#146b5d">CLOCKPIT+  /  64 × 64</text>
+  <text x="44" y="108" style="font-size:40px;font-weight:750">One supply, two cables to the panel</text>
+  <rect x="44" y="139" width="1012" height="66" rx="14" fill="#ffeac1"/>
+  <path d="M66 186l16-30 16 30z" fill="#854c04"/><path d="M82 166v8m0 4v3" stroke="white" stroke-width="3"/>
+  <text x="114" y="180" class="m" style="fill:#633d0a">Shut down the Pi and unplug DC and USB before wiring.</text>
+  <rect x="44" y="240" width="320" height="66" rx="15" fill="#1e3342"/>
+  <text x="204" y="281" class="w c m bold">5 V DC supply</text>
+  <path d="M204 306v52" stroke="#233d4c" stroke-width="10"/>
+  <path d="M190 341l14 19 14-19" fill="#233d4c"/>
+  <text x="390" y="266" class="m">2.1 mm barrel jack, center positive</text>
+  <text x="390" y="300" class="s" style="fill:#486170">The Bonnet passes power to the panel through its + and − terminals.</text>
+  <rect x="44" y="358" width="320" height="328" rx="18" fill="#115a50"/>
+  <rect x="736" y="358" width="320" height="328" rx="18" fill="#1c3745"/>
+  <text x="67" y="402" class="w h">RGB Matrix Bonnet</text>
+  <text x="67" y="433" class="s d">Raspberry Pi Zero 2 W</text>
+  <text x="759" y="402" class="w h">Matrix · rear</text>
+  <text x="759" y="433" class="s d">4-pin power socket</text>
+  <rect x="272" y="455" width="80" height="124" rx="10" fill="#219076"/>
+  <text x="67" y="505" class="w m">Screw</text>
+  <text x="67" y="536" class="w m">terminals</text>
+  <text x="311" y="496" class="c w bold" style="font-size:40px">+</text>
+  <text x="311" y="565" class="c w bold" style="font-size:40px">−</text>
+  <rect x="749" y="455" width="282" height="124" rx="10" fill="#f7f9fa"/>
+  <text x="782" y="494" class="h" style="fill:#b41125">VCC / +5V</text>
+  <text x="782" y="563" class="h">GND / −</text>
+  <path d="M352 484H750" stroke="#db2938" stroke-width="12"/><path d="M352 552H750" stroke="#0f1820" stroke-width="12"/>
+  <circle cx="352" cy="484" r="9" fill="#db2938"/><circle cx="750" cy="484" r="9" fill="#db2938"/>
+  <circle cx="352" cy="552" r="9" fill="#0f1820"/><circle cx="750" cy="552" r="9" fill="#0f1820"/>
+  <text x="550" y="464" class="m c bold" style="fill:#b41125">RED</text>
+  <text x="550" y="532" class="m c bold">BLACK</text>
+  <path d="M342 641H760" stroke="#87a9c1" stroke-width="27"/>
+  <path d="M342 633H760M342 641H760M342 649H760" stroke="#c6d9e7" stroke-width="3"/>
+  <g transform="translate(307 641)"><rect x="-45" y="-17" width="90" height="34" rx="4" fill="#121c28" stroke="#90a5b1" stroke-width="2"/><circle cx="-35" cy="-5" r="2.6" fill="#ffcd75"/><circle cx="-25" cy="-5" r="2.6" fill="#ffcd75"/><circle cx="-15" cy="-5" r="2.6" fill="#ffcd75"/><circle cx="-5" cy="-5" r="2.6" fill="#ffcd75"/><circle cx="5" cy="-5" r="2.6" fill="#ffcd75"/><circle cx="15" cy="-5" r="2.6" fill="#ffcd75"/><circle cx="25" cy="-5" r="2.6" fill="#ffcd75"/><circle cx="35" cy="-5" r="2.6" fill="#ffcd75"/><circle cx="-35" cy="5" r="2.6" fill="#ffcd75"/><circle cx="-25" cy="5" r="2.6" fill="#ffcd75"/><circle cx="-15" cy="5" r="2.6" fill="#ffcd75"/><circle cx="-5" cy="5" r="2.6" fill="#ffcd75"/><circle cx="5" cy="5" r="2.6" fill="#ffcd75"/><circle cx="15" cy="5" r="2.6" fill="#ffcd75"/><circle cx="25" cy="5" r="2.6" fill="#ffcd75"/><circle cx="35" cy="5" r="2.6" fill="#ffcd75"/></g><g transform="translate(793 641)"><rect x="-45" y="-17" width="90" height="34" rx="4" fill="#121c28" stroke="#90a5b1" stroke-width="2"/><circle cx="-35" cy="-5" r="2.6" fill="#ffcd75"/><circle cx="-25" cy="-5" r="2.6" fill="#ffcd75"/><circle cx="-15" cy="-5" r="2.6" fill="#ffcd75"/><circle cx="-5" cy="-5" r="2.6" fill="#ffcd75"/><circle cx="5" cy="-5" r="2.6" fill="#ffcd75"/><circle cx="15" cy="-5" r="2.6" fill="#ffcd75"/><circle cx="25" cy="-5" r="2.6" fill="#ffcd75"/><circle cx="35" cy="-5" r="2.6" fill="#ffcd75"/><circle cx="-35" cy="5" r="2.6" fill="#ffcd75"/><circle cx="-25" cy="5" r="2.6" fill="#ffcd75"/><circle cx="-15" cy="5" r="2.6" fill="#ffcd75"/><circle cx="-5" cy="5" r="2.6" fill="#ffcd75"/><circle cx="5" cy="5" r="2.6" fill="#ffcd75"/><circle cx="15" cy="5" r="2.6" fill="#ffcd75"/><circle cx="25" cy="5" r="2.6" fill="#ffcd75"/><circle cx="35" cy="5" r="2.6" fill="#ffcd75"/></g>
+  <text x="67" y="650" class="w m">HUB75</text>
+  <text x="864" y="650" class="w m">IN / INPUT</text>
+  <text x="550" y="613" class="m c">16-pin ribbon cable</text>
+  <text x="44" y="735" class="m bold">Check the labels on the board before applying power.</text>
+  <text x="44" y="774" class="s" style="fill:#486170">The lines show connections. The physical pin positions may differ. Leave OUT free.</text>
+</svg>

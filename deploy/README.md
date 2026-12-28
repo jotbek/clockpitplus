@@ -1,10 +1,10 @@
-# Instalacja na Raspberry Pi Zero 2 W
+# Deploy Clockpit+ on a Raspberry Pi Zero 2 W
 
-Poniższy wariant zakłada istniejący panel Clockpit z HTTPS i logowaniem HTTP Basic. Strona `/` obsługuje Pico W, a `/plus/` trafia wyłącznie do Pi Zero 2 W. Każde urządzenie ma własne ustawienia i API. W przykładach zastąp `clock.example.org` nazwą swojej domeny.
+This setup shares one HTTPS domain with a classic Clockpit protected by HTTP Basic authentication. The Pico W uses `/` and Clockpit+ uses `/plus/`. Each device has its own API and settings. Replace `clock.example.org` with your domain.
 
-## 1. Przygotowanie Pi
+## 1. Prepare the Pi
 
-Zbuduj i przetestuj aplikację według [README](../README.md). Zatrzymaj wszystkie inne programy obsługujące matrycę. Sprawdź, czy konto usługi ma dostęp do GPIO i narzędzi Raspberry Pi OS. Skrypt [bonnet-init](../tools/bonnet-init) sprawdza model, użycie linii i tryby wyprowadzeń przed ustawieniem kierunków.
+Build and test the program as described in the [project README](../README.md). Stop any other matrix driver. Check that the service account has access to the Pi GPIO devices and utilities. The [startup check](../tools/bonnet-init) verifies the board model, line ownership and pin modes before configuring the outputs.
 
 ```sh
 sudo apt install gpiod raspi-utils-core
@@ -13,30 +13,30 @@ id
 ls -l /dev/gpiomem
 ```
 
-Użyj narzędzi gpiod w wersji 2. Utwórz katalog `/etc/clockpitplus` poza repozytorium i umieść w nim plik `panel.env`.
+Use gpiod version 2. Create `/etc/clockpitplus` outside the checkout and put these variables in `panel.env` there.
 
 ```ini
 CLOCKPIT_TOKEN_FILE=/etc/clockpitplus/proxy-key
 CLOCKPIT_ORIGIN=https://clock.example.org
 ```
 
-W pliku `proxy-key` umieść jeden losowy klucz o długości co najmniej 40 znaków, np. 48 losowych bajtów w zapisie szesnastkowym. Przyznaj dostęp do odczytu wyłącznie administratorowi i kontu aplikacji. Przenieś ten sam klucz prywatnym kanałem do konfiguracji nginx. Nie umieszczaj go w adresie URL ani kodzie strony.
+Store a random key of at least 40 characters in `proxy-key`. One option is 48 random bytes encoded as hexadecimal. Grant read access only to root and the application account. Transfer the same key privately to nginx. Keep it out of the web page, URLs, logs and Git.
 
-W [szablonie usługi](clockpitplus.service.in) zastąp `@USER@` użytkownikiem Pi i `@ROOT@` pełną ścieżką do katalogu projektu bez spacji. Zapisz wynik jako `/etc/systemd/system/clockpitplus.service`. Ustawienia są zapisywane w `/var/lib/clockpitplus/settings.json`. Program wczytuje pliki WWW przy starcie.
+In the [service template](clockpitplus.service.in), replace `@USER@` with the Pi service user and `@ROOT@` with the absolute project path without spaces. Install it as `/etc/systemd/system/clockpitplus.service`. Settings live in `/var/lib/clockpitplus/settings.json`. The app reads its web assets on startup.
 
-## 2. Połączenie lokalne lub zdalne
+## 2. Connect nginx
 
-Jeśli nginx działa na Pi, zmień port w `proxy_pass` w [plus.location](plus.location) na 8080 i pomiń usługę SSH.
+For nginx running directly on the Pi, use port 8080 in the `proxy_pass` directive in [plus.location](plus.location) and skip the SSH service.
 
-Jeśli nginx działa na oddzielnym serwerze, [usługa SSH](clockpitplus-link.service.in) tworzy przekierowanie z adresu zwrotnego serwera `127.0.0.1:8378` do `127.0.0.1:8080` na Pi. Nie wymaga otwierania portów na domowym routerze.
+For nginx on a separate server, the [SSH service](clockpitplus-link.service.in) forwards the server's loopback address `127.0.0.1:8378` to `127.0.0.1:8080` on the Pi. This keeps inbound ports closed on the home router.
 
-- Na Pi użyj osobnego konta systemowego `clockpitplus-link` z katalogiem `/var/lib/clockpitplus-link`. Umieść tam dedykowany klucz prywatny `tunnel` z prawami 0600 i plik `known_hosts` ze zweryfikowanym kluczem serwera.
-- Na serwerze przypisz klucz publiczny do dedykowanego konta SSH. Ogranicz jego uprawnienia do zdalnego przekierowania na `127.0.0.1:8378`. Użyj `AllowTcpForwarding remote`, `PermitListen 127.0.0.1:8378`, `GatewayPorts no` i `MaxSessions 0` w sekcji `Match User` tego konta.
-- W szablonie zastąp `@DESTINATION@` wartością w formacie `użytkownik@serwer`. Zainstaluj wynik jako `/etc/systemd/system/clockpitplus-link.service`.
+- On the Pi, use a separate `clockpitplus-link` account with home directory `/var/lib/clockpitplus-link`. Store a dedicated private key named `tunnel` with mode 0600 and a `known_hosts` file with the verified server key.
+- On the server, authorize the public key for a dedicated SSH account. Restrict its `Match User` section with `AllowTcpForwarding remote`, `PermitListen 127.0.0.1:8378`, `GatewayPorts no` and `MaxSessions 0`.
+- Replace `@DESTINATION@` in the link service template with `user@server`. Install the result as `/etc/systemd/system/clockpitplus-link.service`.
 
-## 3. Panel z wyborem zegara
+## 3. Add the device switch
 
-W kontekście `http` nginx utwórz strefę limitów. Jeżeli nie masz już mapy pochodzenia dla istniejącego Clockpita, dodaj ją raz.
+Define the rate limit in the nginx `http` context. Add the origin map once if the classic Clockpit configuration does not already define it.
 
 ```nginx
 limit_req_zone $binary_remote_addr zone=clockpit_plus:1m rate=24r/s;
@@ -48,34 +48,122 @@ map "$request_method|$http_origin" $clockpit_origin_allowed {
 }
 ```
 
-W prywatnym pliku `/etc/nginx/clockpit/plus-key.conf` umieść dyrektywę `proxy_set_header X-Clockpit-Plus-Key KLUCZ;`, podstawiając klucz z Pi. Ogranicz uprawnienia do pliku. Zainstaluj [plus.location](plus.location) w `/etc/nginx/clockpit/`, sprawdź ścieżkę do bazy użytkowników i dołącz plik przez `include /etc/nginx/clockpit/plus.location;` wewnątrz serwera HTTPS. Zachowaj istniejące trasy API Pico.
+Put `proxy_set_header X-Clockpit-Plus-Key YOUR_KEY;` in a private `/etc/nginx/clockpit/plus-key.conf`, substituting the key from the Pi. Restrict file permissions. Install [plus.location](plus.location) in `/etc/nginx/clockpit/`, check the password database path and add `include /etc/nginx/clockpit/plus.location;` inside the HTTPS server block. Keep the existing Pico API routes.
 
-Aby dodać przełącznik do strony starszego urządzenia, przygotuj jej oddzielną kopię. Katalog `build` powstaje przy kompilacji.
+Generate a separate copy of the classic page with the device switch. Building the app creates the `build` directory.
 
 ```sh
 python3 tools/classic_switch.py ../clockpit/web/index.html build/classic.html
 ```
 
-Udostępnij wynik jako chronioną stronę główną pod `/`. Nawigacja pozostanie dostępna, gdy Pico jest wyłączone. Zachowaj kopię wcześniejszego HTML i konfiguracji nginx. Sprawdź `nginx -t` przed przeładowaniem.
+Serve the output as the authenticated home page at `/`. The switch remains available even when the Pico is offline. Back up the previous HTML and nginx configuration, then run `nginx -t` before reloading.
 
-## 4. Start i kontrola
+## 4. Start and check the service
 
 ```sh
 sudo systemctl daemon-reload
 sudo systemctl enable --now clockpitplus.service
-# Tylko przy osobnym serwerze nginx
+# Only with nginx on a separate server
 sudo systemctl enable --now clockpitplus-link.service
 journalctl -u clockpitplus.service -n 15
 ```
 
-Sprawdź, czy bez zalogowania wejście pod `/plus/` i `/plus/api/state` kończy się żądaniem uwierzytelnienia. Po zalogowaniu otwórz oba panele, sprawdź podgląd i zmień moduł. Zapytania modyfikujące stan wymagają zgodnego nagłówka Origin i danych JSON. Uruchomienie `sudo systemctl stop clockpitplus.service` wygasza wyjście.
+Verify that anonymous requests to `/plus/` and `/plus/api/state` require authentication. Sign in, open both devices, check the preview and switch scenes. State changes require a matching Origin header and JSON. Running `sudo systemctl stop clockpitplus.service` blanks the display.
 
-| Ścieżka w panelu Plus | Wynik |
+| Path relative to the Plus panel | Result |
 | --- | --- |
-| `GET api/state` | Ustawienia, katalog modułów i pomiary w JSON |
-| `GET api/frame` | 12 288 bajtów RGB, kolejno wiersze od góry |
-| `GET api/thumb/aurora` | Miniatura wybranej sceny w tym samym formacie |
-| `POST api/set` | Zmiana wybranych ustawień, np. `{"id":"terrain","speed":1.25}` |
-| `POST api/studio` | Pokaz przez 5–600 s, np. `{"text":"Cześć","color":"#55ddff","duration":15}` |
+| `GET api/state` | Settings, module catalog and telemetry as JSON |
+| `GET api/frame` | 12,288 RGB bytes, in rows from top to bottom |
+| `GET api/thumb/aurora` | A thumbnail in the same format |
+| `POST api/set` | Partial update such as `{"id":"terrain","speed":1.25}` |
+| `POST api/clock-preview` | Render a draft clock on the unrotated scene without saving. The response is a 64×64 RGB frame with an `X-Clock-Bounds` header containing x, y, width and height in pixels. |
+| `POST api/studio` | A 5–600 s clip such as `{"text":"Hello","color":"#55ddff","duration":15}` |
 
-Po aktualizacji źródeł wykonaj `make -j1 test`, a po powodzeniu `sudo systemctl restart clockpitplus.service`. Konto aplikacji musi mieć prawa do odczytu katalogu projektu i zapisu w katalogu stanu.
+### Clock style API
+
+Set `overlay` to show the clock on animations. The standalone Clock uses the same style, independently of the overlay switch. Device pages and temporary Studio clips keep their own layout. Send a partial `clock` object to `api/set` to update selected properties. For example, this places a digital clock near the top right.
+
+```json
+{
+  "overlay": true,
+  "clock": {
+    "font": "segment", "layout": "inline", "size": 2,
+    "x": 100, "y": 0, "opacity": 90, "backdrop": 35
+  }
+}
+```
+
+For `api/clock-preview`, send just the inner object. A preview never changes the running display. Settings saved by earlier versions load with automatic positioning.
+
+| Property | Allowed values |
+| --- | --- |
+| `font` | `pixel`, `mono`, `segment` |
+| `layout` | `auto` uses each scene's composition, `inline` shows HH:MM and `stacked` places minutes below hours |
+| `size` | Integer 0 for automatic sizing or 1–4 for S through XL |
+| `x`, `y` | Integers from 0 to 100 for the percentage of free space to the left and above the clock. Applies to manual layouts before screen rotation. |
+| `opacity`, `backdrop` | Integers from 0 to 100. Opacity fades the whole clock. Backdrop controls the dark area behind digits on animations. |
+
+## 5. Optional hardware PWM
+
+Use this mode only on a dedicated Zero 2 W with a single RGB Matrix Bonnet and a verified **GPIO 4 to GPIO 18** quality jumper. That link is separate from the row E connection for a 64×64 matrix. Check the [Adafruit Bonnet guide](https://learn.adafruit.com/adafruit-rgb-matrix-bonnet-for-raspberry-pi?view=all) before selecting it. Shut down and disconnect all power before inspecting or changing the wiring.
+
+The default mode drives output enable (OE) from GPIO 4. In hardware mode, a [dedicated scanner](../src/pwm_main.cpp) latches a black row, checks the link and changes GPIO 4 to an input before enabling PWM0 on GPIO 18. The Pi timer ends each pulse even if Linux pauses the scanner. On shutdown it releases GPIO 18 before restoring GPIO 4. Never run two drivers on the same panel.
+
+The timer must be free. [pwm-prepare](../tools/pwm-prepare) releases the legacy `snd_bcm2835` module only when its headphone and HDMI outputs are both disabled and it has zero references. The script leaves the separate `vc4hdmi` driver alone and makes no permanent changes to kernel module loading. An active legacy sound driver blocks the scanner. See the [BCM peripheral manual](https://datasheets.raspberrypi.com/bcm2835/bcm2835-peripherals.pdf) for PWM operation.
+
+Run the commands below from a reviewed checkout as the same user specified in `clockpitplus.service`. Keep the installed helpers and unit files owned by root.
+
+```sh
+make -j1 test pwm monitor
+sudo install -d -m 0755 /usr/local/libexec /etc/systemd/system/clockpitplus.service.d
+sudo install -o root -g root -m 0700 build/clockpitplus-pwm /usr/local/libexec/clockpitplus-pwm
+sudo install -o root -g root -m 0700 tools/pwm-prepare /usr/local/libexec/clockpitplus-pwm-prepare
+sed "s/@USER@/$(id -un)/g" deploy/clockpitplus-pwm.socket.in > build/clockpitplus-pwm.socket
+sudo install -m 0644 build/clockpitplus-pwm.socket deploy/clockpitplus-pwm@.service /etc/systemd/system/
+sudo install -m 0644 deploy/pwm.conf /etc/systemd/system/clockpitplus.service.d/pwm.conf
+sudo systemctl daemon-reload
+sudo systemctl restart clockpitplus.service
+```
+
+The main service starts the local socket automatically. It accepts a single client through a mode 0600 Unix socket. The scanner maps the required GPIO, PWM and clock pages, closes the device descriptors and drops to UID and GID 65534 before reading frames. It validates packet size, channel masks, the per-pulse channel limit and brightness independently. A missing helper or incompatible protocol leaves the panel blank. The web service never opens `/dev/mem`.
+
+### Brightness and checks
+
+The phone slider uses 0–255. The local service caps the short pulse at **2 µs by default**. With suitable power and wiring, a local administrator can set `CLOCKPIT_PWM_BASE_US` to `2`, `3`, `4`, `6` or `8` in the **scanner** service. The second pulse lasts twice as long. The 8 µs cap gives four times the original on-time per scan at full scale. Average current increases with on-time. Check the power supply and measure the actual load on your hardware before raising the limit. The Pi cannot measure matrix supply current.
+
+For example, this override selects the default 2 µs cap explicitly.
+
+```sh
+sudo install -d /etc/systemd/system/clockpitplus-pwm@.service.d
+printf '[Service]\nEnvironment=CLOCKPIT_PWM_BASE_US=2\n' | sudo tee /etc/systemd/system/clockpitplus-pwm@.service.d/brightness.conf
+sudo systemctl daemon-reload
+sudo systemctl restart clockpitplus.service
+```
+
+With a lit scene, check the active driver, scan errors and output lock in **Telemetry**. The following commands inspect pin modes, scanner logs and OE timing.
+
+```sh
+pinctrl get 4,18
+sudo journalctl -b -u clockpitplus.service -u 'clockpitplus-pwm@*' -n 30
+taskset -c 1 build/oe-monitor 30
+```
+
+Expect GPIO 4 as input and GPIO 18 as PWM0. The optional [monitor](../tools/oe-monitor.cpp) samples the pins read-only, rejects long sampling gaps and reports the time between observed low samples. Its duration estimates have sampling error. Compare the maximum to the selected pulse length. The counters above 8 and 16 µs can include ordinary pulses near those thresholds. A blank screen has no pulses to measure.
+
+### Updates and rollback
+
+After source changes, run `make -j1 test pwm monitor` and reinstall the matching scanner and service files before restarting. The application and scanner use a versioned frame protocol. For software-only installations, `make -j1 test` and a restart suffice.
+
+To return to software OE, stop the main service before stopping its socket. Remove only the hardware-mode drop-in. If the legacy audio module was loaded before the switch, restore it with `sudo modprobe snd_bcm2835` after the scanner exits.
+
+```sh
+sudo systemctl stop clockpitplus.service
+sudo systemctl stop clockpitplus-pwm.socket
+sudo rm -- /etc/systemd/system/clockpitplus.service.d/pwm.conf
+sudo systemctl daemon-reload
+pinctrl get 4,18
+# Verify GPIO 18 is an input before starting the software driver.
+sudo systemctl start clockpitplus.service
+# Only with the separate SSH relay
+sudo systemctl start clockpitplus-link.service
+```
