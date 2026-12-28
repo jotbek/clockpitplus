@@ -32,6 +32,8 @@ Run `node tests/atlas.cjs` to check map gestures, address selection, pinning and
 
 Run `node tests/faces.cjs` to check all four clock previews, saving, canceling, and compatibility with earlier clock settings. Use `node tests/weather.cjs` to exercise city search, browser permissions, rounding, saved layouts and the [date and weather controls](guide.md#date-and-weather) with simulated location data.
 
+Run `node tests/positions.cjs` to verify per-module placement on two controllers, changes during a slideshow, restoring defaults and backup round trips. Use a disposable simulator because the test replaces its settings.
+
 Run `node tests/timers.cjs` to check interval validation, overrides, pausing and automatic playback with the browser tab closed.
 
 Run `node tests/preview.cjs` to measure the Live and Lite preview rates, switch to Eco and Off, cancel a late reply and verify fallback to individual frames.

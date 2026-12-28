@@ -626,6 +626,14 @@ dialog::backdrop {background:#06090dc9;backdrop-filter:blur(4px)}
 #editDetails svg {color:var(--sub)}
 .layerTabs button {min-height:39px;gap:6px;flex:1}
 .layerTabs button[aria-pressed=true] {background:var(--tint)}
+.placementScope {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:1px 2px}
+.placementScope>div {min-width:0}
+.placementScope strong,.placementScope small {display:block;overflow-wrap:anywhere;line-height:1.28}
+.placementScope strong {font-size:14px;font-weight:620}
+.placementScope small {font-size:12px;color:var(--sub)}
+.placementScope button {flex:none;min-height:38px;padding-inline:10px;font-size:12px;gap:5px}
+.placementScope button:not(:disabled) {color:var(--accent)}
+.placementScope svg {width:15px;height:15px}
 .clockWidgets {display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .displayToggle {background:var(--raised);color:var(--sub);font-size:13px;gap:6px;
   padding:0 9px;min-height:42px}
@@ -664,7 +672,7 @@ dialog::backdrop {background:#06090dc9;backdrop-filter:blur(4px)}
   .weatherPlace {padding:8px}
 }
 @media(max-width:360px) {
-  .layerTabs i,.locationCard>i {display:none}
+  .layerTabs i,.locationCard>i,.placementScope i {display:none}
   .locationCard {grid-template-columns:minmax(0,1fr) auto auto}
   .clockPosition strong {display:none}
   .displayToggle {padding-inline:5px;font-size:11px;gap:4px}

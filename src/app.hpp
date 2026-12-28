@@ -58,6 +58,32 @@ inline const Module* moduleFor(const std::string& id) {
     return nullptr;
 }
 inline bool known(const std::string& id) {return moduleFor(id)!=nullptr;}
+
+// Keep placement separate from shared preferences such as font and opacity.
+// The time layout determines whether x/y are used and how far the clock fits.
+template<class Mode> struct Position {
+    Mode mode;
+    int x,y;
+    bool operator==(const Position& other)const{
+        return mode==other.mode && x==other.x && y==other.y;
+    }
+};
+struct Positions {
+    Position<std::string> time;
+    Position<bool> date,weather;
+    Positions(const ClockStyle& c,const Details& d):
+        time{c.layout,c.x,c.y},date{d.date.automatic,d.date.x,d.date.y},
+        weather{d.weather.automatic,d.weather.x,d.weather.y}{}
+    void apply(ClockStyle& c,Details& d)const{
+        c.layout=time.mode;c.x=time.x;c.y=time.y;
+        d.date.automatic=date.mode;d.date.x=date.x;d.date.y=date.y;
+        d.weather.automatic=weather.mode;d.weather.x=weather.x;d.weather.y=weather.y;
+    }
+    bool operator==(const Positions& other)const{
+        return time==other.time && date==other.date && weather==other.weather;
+    }
+};
+using PositionMap=std::map<std::string,Positions>;
 struct Settings {
     std::string id="tunnel";
     int brightness=255, rotation=0,slideshow=0;
@@ -65,6 +91,13 @@ struct Settings {
     bool power=true,paused=false,overlay=false;
     ClockStyle clock;
     Details details;
+    // The global styles retain the original installation's default positions.
+    // Render snapshots share the immutable table, even on a full playlist.
+    std::shared_ptr<const PositionMap> positions=std::make_shared<PositionMap>();
+    Positions positionsFor(const std::string& module)const{
+        const auto i=positions->find(module);
+        return i==positions->end()?Positions(clock,details):i->second;
+    }
     Place place;
     bool wantsWeather()const{
         return !place.name.empty() && (details.weather.enabled || details.weather.face);

@@ -552,7 +552,9 @@ class SimulatorAPI(unittest.TestCase):
                 self.assertEqual(self.change(clock={"x": 0, "font": "mono"})["clock"], style)
                 self.change(overlay=False)
                 self.wait_frame(lambda frame: frame == base, "remove overlay without trails")
-                self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["clock"], style)
+                config = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(config["positions"], {"rainbow": {"time": {"layout": "stacked", "x": 0, "y": 0}}})
+                self.assertEqual(config["clock"], {**style, "layout": "auto", "x": 50, "y": 50})
             with self.simulator(directory):
                 self.assertEqual(self.state()["clock"], style)
                 self.assertEqual(self.state()["brightness"], 39)
@@ -572,7 +574,127 @@ class SimulatorAPI(unittest.TestCase):
                     faces.add(preview)
                 self.assertEqual(len(faces), 4)
             with self.simulator(directory):
-                self.assertEqual(self.state()["clock"], {**style, "opacity": 100, "face": "metro"})
+                shared = {**style, "opacity": 100, "face": "metro"}
+                self.assertEqual(self.state()["clock"], {**shared, "layout": "auto", "x": 50, "y": 50})
+                self.assertEqual(self.change(id="rainbow")["clock"], shared)
+
+    def test_module_positions(self):
+        with tempfile.TemporaryDirectory(prefix="clockpit-positions-") as temp:
+            directory = Path(temp)
+            path = directory / "settings.json"
+            default = dict(time=dict(layout="inline", x=100, y=0),
+                           date=dict(auto=False, x=6, y=95), weather=dict(auto=True, x=100, y=0))
+            koi = dict(time=dict(layout="stacked", x=0, y=50),
+                       date=dict(auto=False, x=98, y=100), weather=dict(auto=False, x=5, y=5))
+            maze = dict(time=dict(layout="auto", x=100, y=0), date=dict(auto=True, x=6, y=95))
+            # A pre-upgrade file can already contain custom global coordinates.
+            path.write_text(json.dumps(dict(id="koi", paused=True, overlay=True,
+                clock=default["time"], details={"date": {**default["date"], "enabled": True},
+                                                "weather": default["weather"]})))
+
+            def placement(s):
+                return {layer: {k: (s["clock"] if layer == "time" else s["details"][layer])[k]
+                                for k in values} for layer, values in default.items()}
+
+            with self.simulator(directory):
+                initial = self.state()
+                self.assertEqual(initial["position_defaults"], default)
+                self.assertEqual(initial["positions"], {})
+                self.assertEqual(placement(initial), default)
+                baseline = self.wait_frame(any, "old layout")
+                draft = {**koi["time"], "position_module": "koi", "details": {
+                    "date": koi["date"], "weather": koi["weather"]}}
+                preview = self.request("/api/clock-preview", draft)
+                self.assertNotEqual(baseline, preview)
+                s = self.request("/api/set", {"clock": koi["time"], "details": draft["details"]})
+                self.assertEqual(s["positions"], {"koi": koi})
+                self.assertEqual(placement(s), koi)
+                self.wait_frame(lambda rgb: rgb == preview, "saved placement matches the draft")
+                self.assertEqual(self.request("/api/clock-preview", {"layer": "time"}), preview)
+                s = self.request("/api/set", {"id": "maze", "paused": True, "clock": {"layout": "auto"},
+                                              "details": {"date": {"auto": True}}})
+                self.assertEqual(placement(s), {**default, **maze})
+                self.assertEqual(s["positions"], {"koi": koi, "maze": maze})
+                self.wait_frame(lambda rgb: rgb != preview, "second scene")
+                original = self.frame()
+                # Another controller or the slideshow advanced while the editor was open.
+                offscreen = self.request("/api/clock-preview", {"position_module": "koi", "overlay": False,
+                                                               "details": {"date": {"enabled": False}}})
+                self.assertEqual(offscreen, self.frame("/api/thumb/koi"))
+                self.assertEqual(self.frame(), original)
+                s = self.request("/api/set", {"position_module": "koi", "details": {"date": default["date"]}})
+                del koi["date"]
+                self.assertEqual(s["id"], "maze")
+                self.assertTrue(s["paused"])
+                self.assertEqual(placement(s), {**default, **maze})
+                self.assertEqual(s["positions"], {"koi": koi, "maze": maze})
+                self.assertEqual(self.frame(), original)
+                self.change(clock={"font": "segment", "opacity": 82})
+                saved = path.read_bytes()
+                for bad in [{"position_module": "missing", "clock": {"x": 1}},
+                            {"position_module": "koi"}, {"positions": []},
+                            {"position_module": "koi", "positions": {}, "clock": {"x": 10}},
+                            {"positions": {"unknown": koi}}, {"positions": {"koi": {}}},
+                            {"positions": {"koi": {"other": {}}}},
+                            {"positions": {"koi": {"time": {"layout": "auto", "y": 10}}}},
+                            {"positions": {"koi": {"date": {**default["date"], "auto": 0}}}},
+                            {"positions": {"koi": {"time": {**default["time"], "layout": "other"}}}},
+                            {"positions": {"koi": {"weather": {**default["weather"], "x": 101}}}},
+                            {"positions": {"koi": {"date": {**default["date"], "enabled": False}}}}]:
+                    self.request("/api/set", {**bad, "brightness": 77}, 400)
+                self.request("/api/clock-preview", {"position_module": "missing"}, 400)
+                self.assertEqual(path.read_bytes(), saved)
+                self.assertEqual(self.state()["brightness"], initial["brightness"])
+            with self.simulator(directory, proxy=True):
+                s = self.state()
+                self.assertEqual(s["positions"], {"koi": koi, "maze": maze})
+                self.assertEqual(placement(s), {**default, **maze})
+                self.assertEqual(placement(self.change(action="prev")), default)
+                self.assertEqual(placement(self.change(action="next")), {**default, **maze})
+                s = self.change(id="koi")
+                self.assertEqual(placement(s), {**default, **koi})
+                self.assertEqual(s["clock"]["font"], "segment")
+                self.assertEqual(s["clock"]["opacity"], 82)
+                self.assertEqual(placement(self.change(id="tunnel")), default)
+                # Removing the last customization returns to inherited placement.
+                s = self.request("/api/set", {"position_module": "koi", "clock": default["time"],
+                                              "details": {"weather": default["weather"]}})
+                self.assertEqual(s["positions"], {"maze": maze})
+                self.assertEqual(self.request("/api/set", {"positions": {}})["positions"], {})
+                restored = self.request("/api/set", json.loads(saved))
+                self.assertEqual(restored["position_defaults"], default)
+                self.assertEqual(restored["positions"], {"koi": koi, "maze": maze})
+                self.assertEqual(placement(restored), {**default, **maze})
+
+    def test_full_position_backup(self):
+        with tempfile.TemporaryDirectory(prefix="clockpit-layouts-") as temp:
+            directory = Path(temp)
+            with self.simulator(directory):
+                modules = self.state()["modules"]
+                table = {}
+                for i, m in enumerate(modules):
+                    if m["group"] == "device":
+                        continue
+                    fields = {"time": dict(layout="inline", x=i + 1, y=100 - i)}
+                    if m["id"] != "clock":
+                        fields["date"] = dict(auto=False, x=100 - i, y=i + 2)
+                        fields["weather"] = dict(auto=False, x=i + 3, y=0)
+                    table[m["id"]] = fields
+                result = self.request("/api/set", {"id": "koi", "positions": table})
+                self.assertEqual(result["positions"], table)
+                self.assertEqual(result["clock"]["x"], table["koi"]["time"]["x"])
+                self.assertEqual(result["details"]["weather"]["x"], table["koi"]["weather"]["x"])
+                previous = self.settings.read_bytes()
+                self.request("/api/set", {"positions": {**table, "telemetry": table["koi"]}}, 400)
+                self.assertEqual(previous, self.settings.read_bytes())
+            with self.simulator(directory):
+                self.assertEqual(self.state()["positions"], table)
+                for module, layers in table.items():
+                    s = self.change(id=module)
+                    for layer, fields in layers.items():
+                        style = s["clock"] if layer == "time" else s["details"][layer]
+                        self.assertEqual({k: style[k] for k in fields}, fields, module)
+                self.assertEqual(self.state()["positions"], table)
 
     def test_failed_save_keeps_playback_until_retry(self):
         with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:

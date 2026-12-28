@@ -125,7 +125,7 @@ Send `auto_effect` to `api/set` to change the default interval. Send `effect_ove
 
 ### Clock style API
 
-Set `overlay` to show the clock on animations. The standalone Clock uses `clock.face` independently of the overlay switch. Only Classic shares the overlay's font, size and layout. Opacity applies to all faces. Device pages and temporary Studio clips keep their own layout. Send a partial `clock` object to `api/set` to update selected properties. For example, this places a digital clock near the top right.
+Set `overlay` to show the clock on animations. The standalone Clock uses `clock.face` independently of the overlay switch. Classic shares the overlay's font and size and has its own time position. Opacity applies to all faces. Device pages and temporary Studio clips keep their own layout. Send a partial `clock` object to `api/set` to update selected properties. For example, this places a digital clock near the top right.
 
 ```json
 {
@@ -137,7 +137,7 @@ Set `overlay` to show the clock on animations. The standalone Clock uses `clock.
 }
 ```
 
-For `api/clock-preview`, send just the inner object. A preview never changes the running display. Settings saved by earlier versions load with automatic positioning.
+For `api/clock-preview`, send just the inner object. A preview never changes the running display.
 
 | Property | Allowed values |
 | --- | --- |
@@ -147,6 +147,16 @@ For `api/clock-preview`, send just the inner object. A preview never changes the
 | `size` | Integer 0 for automatic sizing or 1–4 for S through XL |
 | `x`, `y` | Integers from 0 to 100 for the percentage of free space to the left and above the clock. Applies to manual layouts before screen rotation. |
 | `opacity`, `backdrop` | Integers from 0 to 100. Opacity fades the whole clock. Backdrop controls the dark area behind digits on animations. |
+
+### Module positions
+
+`api/set` saves `clock.{layout,x,y}`, `details.date.{auto,x,y}` and `details.weather.{auto,x,y}` for the selected module. Other style fields remain shared. Include `position_module` in a draft and its save request to keep editing the original module as a slideshow advances. An offscreen preview uses the module's gallery image. This request moves the calendar on Koi pond without switching scenes.
+
+```json
+{"position_module":"koi","details":{"date":{"auto":false,"x":100,"y":0}}}
+```
+
+`api/state` returns the active style, `position_defaults` for the three layers and a sparse `positions` table keyed by module ID. Sending one layer's default fields removes its override. Only send `positions` when restoring a full table. In that case `clock` and `details` specify the defaults. Each entry contains one or more complete `time`, `date` or `weather` placements. Earlier settings files supply the shared defaults.
 
 ### Date and weather settings
 

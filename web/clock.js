@@ -161,12 +161,15 @@
   function openEditor(initial){
     if(!online||!state)return;
     const dialog=$('modal'),box=el('div',null,'clockEditor');
-    const draft={...defaults,...state.clock};
-    const settings=state.details;
+    // Keep the draft attached to its original animation as the slideshow runs.
+    const alone=state.id==='clock'||current()?.group==='device';
+    const target=alone?'clock':state.id,moduleName=nameOf(byId(target));
+    const original=state.clock,settings=state.details,shown=state.overlay;
+    const base=state.position_defaults;
+    const draft={...defaults,...original};
     const details={...settings,weather:{...settings.weather},date:{...settings.date}};
     const controls=[],placements=[],ranges=[],visibility=[];
     let active=true,timer=0,busy=false,dirty=false,revision=0,liveBounds=null,drag=null;
-    const alone=state.id==='clock'||current()?.group==='device';
     let layer=initial;
     const modern=()=>alone&&(draft.face!=='classic'||layer!=='time');
     const selected=()=>layer==='time'?draft:details[layer];
@@ -179,6 +182,15 @@
       b.dataset.layer=id;tabs.append(b);
     }
     box.append(tabs);
+    const scope=el('div',null,'placementScope'),caption=el('div');
+    caption.append(el('strong',moduleName),el('small',t('Position for this module','Pozycja w tym module')));
+    const inherit=button(t('Use default','Użyj domyślnej'),()=>{
+      Object.assign(selected(),base[layer]);
+      liveBounds=null;outline.hidden=true;update();
+    },'subtle','undo');
+    inherit.id='defaultPosition';
+    scope.append(caption,inherit);
+    box.append(scope);
     const faces=[
       ['horizon','Horizon',t('A lake at sunrise, daylight, sunset and night. The bottom track follows the seconds.','Jezioro od świtu po noc. Dolny pasek odmierza sekundy.')],
       ['orbit','Orbit',t('A sweep hand, a date window and a 24-hour readout.','Płynny sekundnik, datownik i cyfrowa godzina.')],
@@ -190,6 +202,7 @@
     screen.tabIndex=0;
     label(screen,t('Drag to position the time or use the arrow keys','Przeciągnij zegar lub użyj strzałek'));
     outline.setAttribute('aria-hidden','true');
+    outline.hidden=true;
     stage.append(screen,outline);
     const note=el('div',null,'clockPosition');
     const heading=el('strong',t('Position','Pozycja'));
@@ -301,20 +314,39 @@
     range('opacity',t('Opacity','Krycie'));
     if(!alone)range('backdrop',t('Backdrop','Tło'));
     const use=el('input'),toggle=el('label',null,'clockUse');
-    use.type='checkbox';use.checked=state.overlay;use.onchange=update;
+    use.type='checkbox';use.checked=shown;use.onchange=update;
     if(!alone){
       toggle.append(use,el('span',t('Show clock over animations','Pokaż zegar na animacjach')));
       box.append(toggle);
+    }
+    // Send only edited fields so another controller can move a different
+    // layer without losing its changes. Treat each position as one unit.
+    function changes(before,after,position){
+      const patch={};
+      for(const key of Object.keys(after)){
+        if(after[key]===before[key]||key==='date'||key==='weather')continue;
+        patch[key]=after[key];
+      }
+      if(position&&Object.keys(position).some(key=>key in patch))
+        for(const key of Object.keys(position))patch[key]=after[key];
+      return patch;
     }
     const saveButton=button(t('Apply','Zastosuj'),async()=>{
       if((details.weather.face||details.weather.enabled)&&!places.has()){
         switchLayer('weather');places.focus(true);return;
       }
       saveButton.disabled=true;
-      const body={clock:{...draft},details};
+      const body={},clock=changes(original,draft,base.time),badges=changes(settings,details);
+      for(const id of ['date','weather']){
+        const patch=changes(settings[id],details[id],base[id]);
+        if(Object.keys(patch).length)badges[id]=patch;
+      }
+      if(Object.keys(clock).length)body.clock=clock;
+      if(Object.keys(badges).length)body.details=badges;
+      if(body.clock||body.details)body.position_module=target;
       places.save(body);
-      if(!alone && use.checked!==state.overlay)body.overlay=use.checked;
-      const ok=await send(body);
+      if(!alone && use.checked!==shown)body.overlay=use.checked;
+      const ok=!Object.keys(body).length||await send(body);
       if(ok && active){closeModal();nextFrame(0);toast(t('Clock settings saved','Zapisano ustawienia zegara'))}
       else if(active){saveButton.disabled=false;message.hidden=false;message.textContent=t('Could not save. Try again.','Nie udało się zapisać. Spróbuj ponownie.')}
     },'primary','check');
@@ -330,7 +362,7 @@
     const actions=el('div',null,'clockFooter');
     actions.append(reset,saveButton);box.append(actions);
     function preview(face){
-      const data={...draft,layer,details,overlay:layer==='time'||use.checked};
+      const data={...draft,layer,details,position_module:target,overlay:layer==='time'||use.checked};
       if(face){data.face=face;data.opacity=100}
       places.preview(data);
       return data;
@@ -366,6 +398,8 @@
     }
     function update(){
       const fixed=modern(),time=layer==='time',style=selected();
+      scope.hidden=fixed;
+      inherit.disabled=Object.entries(base[layer]).every(([key,v])=>style[key]===v);
       for(const tab of tabs.children)pressed(tab,tab.dataset.layer===layer);
       widgets.hidden=time;
       places.box.hidden=layer!=='weather';

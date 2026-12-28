@@ -386,8 +386,10 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     }
     else if(mapFrame)out=*mapFrame;
     else if(cfg.id!="telemetry" && cfg.id!="networkaddress" &&
-            (cfg.id=="clock" || cfg.overlay || cfg.details.date.enabled || cfg.details.weather.enabled))
+            (cfg.id=="clock" || cfg.overlay || cfg.details.date.enabled || cfg.details.weather.enabled)){
+        cfg.positionsFor(cfg.id).apply(cfg.clock,cfg.details);
         drawClock(out,localTime,cfg.id,cfg.clock,true,localMillis,effect,cfg.details,weather,cfg.overlay);
+    }
     out=rotate(out,cfg.rotation);
     if(!cfg.power)out.clear();
     g.lock();
@@ -403,7 +405,7 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     if(!app.player.active() && generation==app.generation && trigger==app.trigger && clip==app.clip &&
        cfg.power==app.settings.power && cfg.paused==app.settings.paused &&
        cfg.rotation==app.settings.rotation && cfg.overlay==app.settings.overlay &&
-       app.atlas.picture()==mapFrame){
+       cfg.positions==app.settings.positions && app.atlas.picture()==mapFrame){
         if(cut)app.recent.clear();
         app.recent.push(out,now);
     }

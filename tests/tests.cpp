@@ -671,6 +671,38 @@ void controls() {
     check(app.settings.id=="aurora", "playlist wrap");
 }
 
+void slideshow_positions(){
+    App app;
+    Renderer renderer(app);
+    auto& s=app.settings;
+    s.overlay=s.details.date.enabled=s.details.weather.enabled=true;
+    s.clock.size=1;s.clock.font="segment";
+    app.weather={2,12.5,true,false,std::time(nullptr)};
+    s.playlist={"rainbow","tunnel","koi"};
+    s.slideshow=5;
+    const Positions base(s.clock,s.details);
+    auto left=base,right=base;
+    left.time={"stacked",0,50};left.date={false,100,0};left.weather={false,100,100};
+    right.time={"inline",100,100};right.date={false,0,0};right.weather={false,100,0};
+    const auto table=std::make_shared<const PositionMap>(PositionMap{{"rainbow",left},{"koi",right}});
+    s.positions=table;
+    app.choose("rainbow");
+    const auto display=[&](const std::string& id,const Positions& layout,Time::time_point now){
+        const auto frame=renderer.render(now);
+        check(s.id==id && app.clockScene==id,"slideshow module "+id);
+        auto expected=app.clockBackground;
+        auto style=s.clock;auto details=s.details;
+        layout.apply(style,details);
+        drawClock(expected,app.clockTime,id,style,true,app.clockMillis,-1,details,app.weather);
+        check(frame.data==expected.data,"slideshow time, weather and date for "+id);
+        check(Positions(s.clock,s.details)==base && s.positions==table,"slides preserve saved positions");
+    };
+    display("rainbow",left,Time::now());
+    display("tunnel",base,app.next_slide);
+    display("koi",right,app.next_slide);
+    display("rainbow",left,app.next_slide);
+}
+
 void preview_buffer() {
     PreviewBuffer buffer;
     Frame f;
@@ -1320,6 +1352,7 @@ int self_test() {
         solar_trip();
         flights();
         controls();
+        slideshow_positions();
         clock_styles();
         standalone_clocks();
         conditions_and_calendar();

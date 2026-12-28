@@ -33,17 +33,17 @@ City search uses [Open-Meteo and GeoNames](https://open-meteo.com/en/docs/geocod
 
 ### Animation overlays
 
-Open **Control → Clock style**. The editor previews your changes on the current animation. The Pi renders the draft with the same code it uses for the LEDs. **Apply** saves the style on the Pi. Close the dialog to discard the draft.
+Open **Control → Clock style** on an animation. Choose **Time**, **Date** or **Weather**, drag the item and tap **Apply**. The Pi remembers all three positions separately for the named module, even after a restart. If a slideshow moves on, the editor keeps the original module and shows its gallery image. Close the dialog to discard the draft.
 
-<img src="clock-style.png" alt="Positioning the time on Blue morpho" width="300"> <img src="weather-picker.png" alt="Weather controls for the same scene with an example city" width="300">
+<img src="clock-style.png" alt="Time at the top right of Blue morpho" width="300"> <img src="weather-picker.png" alt="Weather at the top right of Koi pond with an example city" width="300">
 
-- **Layout** can follow the scene automatically, place hours and minutes on one line, or stack the two pairs of digits.
+- **Layout** and **Auto** are saved per module. **Use default → Apply** restores just the selected item's position. Existing installations keep their previous positions as defaults.
 - **Position** works by dragging the clock in the preview, tapping a point in the nine-position grid, or using the arrow keys with the preview focused. Choosing a position switches to manual layout. The editor uses the logical screen before panel rotation.
 - **Font** offers Pixel, Mono and Digital. **Size** offers Auto and four fixed sizes from S through XL.
 - **Opacity** fades the whole clock. **Backdrop** dims the animation behind the digits independently. Set Backdrop to 0% for a clear background.
-- **Show clock over animations** controls the overlay. Only Classic shares font, position and sizing with the overlay. Opacity applies to all faces. Device pages and temporary Studio clips use their own layouts.
+- Visibility, font, sizing, opacity, backdrop, date format, units and location are shared. Classic has its own time position. The other clock faces, device pages and temporary Studio clips use their own layouts.
 
-Use **Reset → Apply** to restore the original style. Saved scenes and configuration backups include the clock style. Older backups still load.
+**Reset → Apply** restores the selected item's original style, including shared settings. Saved scenes capture one module's layout. Device backups include all layouts.
 
 ## Scenes and controls
 

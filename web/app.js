@@ -1258,8 +1258,27 @@ $('exportStats').onclick=()=>{
 
 function settingsData(s) {
   const {rotation,slideshow,playlist,power,paused}=s;
-  return {...sceneData(s),rotation,slideshow,playlist,power,paused,
+  const scene=sceneData(s);
+  // Saved scenes keep the active placement. A device backup carries the
+  // original defaults and the complete module table, just like settings.json.
+  if(s.position_defaults){
+    Object.assign(scene.clock,s.position_defaults.time);
+    for(const id of ['date','weather'])Object.assign(scene.details[id],s.position_defaults[id]);
+  }
+  return {...scene,positions:s.positions??{},rotation,slideshow,playlist,power,paused,
     auto_effect:s.auto_effect??0,effect_overrides:{...s.effect_overrides},aquarium_mix:s.aquarium_mix??true};
+}
+function validPositions(table){
+  if(table===undefined)return true;
+  const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
+  const coordinate=v=>Number.isInteger(v)&&v>=0&&v<=100;
+  return object(table)&&Object.entries(table).every(([id,layers])=>{
+    const item=byId(id);
+    return item&&item.group!=='device'&&object(layers)&&Object.keys(layers).length>0&&
+      Object.entries(layers).every(([key,p])=>object(p)&&Object.keys(p).length===3&&
+        coordinate(p.x)&&coordinate(p.y)&&(key==='time'?['auto','inline','stacked'].includes(p.layout):
+          (key==='date'||key==='weather')&&typeof p.auto==='boolean'));
+  });
 }
 function validPeriod(s){return Number.isInteger(s)&&(s===0||s>=5&&s<=3600)}
 function validTimers(s){
@@ -1278,7 +1297,8 @@ function validBackup(data) {
   if(data?.clockpit!==1||!data.settings)return false;
   const s=data.settings;
   const ids=list=>Array.isArray(list)&&list.every(byId)&&new Set(list).size===list.length;
-  return validScene({...s,name:'x'})&&validTimers(s)&&[0,90,180,270].includes(s.rotation)&&
+  return validScene({...s,name:'x'})&&validTimers(s)&&s.position_defaults===undefined&&validPositions(s.positions)&&
+    [0,90,180,270].includes(s.rotation)&&
     Number.isInteger(s.slideshow)&&(s.slideshow===0||s.slideshow>=5&&s.slideshow<=3600)&&
     typeof s.power==='boolean'&&typeof s.paused==='boolean'&&ids(s.playlist)&&ids(data.favorites)&&
     Array.isArray(data.scenes)&&data.scenes.length<=24&&data.scenes.every(validScene);

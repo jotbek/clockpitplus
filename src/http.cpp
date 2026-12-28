@@ -90,17 +90,95 @@ Place readPlace(const J& j){
     };
     return {name,coord("lat",90),coord("lon",180)};
 }
-J configuration(const Settings&s){
-    const auto& d=s.details;
+// Device pages have no overlay. Their editor controls the standalone clock.
+std::string editorScene(const std::string& id){
+    return id=="telemetry" || id=="networkaddress"?"clock":id;
+}
+J positionConfig(const Positions& p,const Positions* defaults=nullptr){
+    J out=J::object();
+    if(!defaults || !(p.time==defaults->time))
+        out["time"]={{"layout",p.time.mode},{"x",p.time.x},{"y",p.time.y}};
+    const auto badge=[](const Position<bool>& b){
+        return J{{"auto",b.mode},{"x",b.x},{"y",b.y}};
+    };
+    if(!defaults || !(p.date==defaults->date))out["date"]=badge(p.date);
+    if(!defaults || !(p.weather==defaults->weather))out["weather"]=badge(p.weather);
+    return out;
+}
+PositionMap readPositions(const J& entries,const Positions& defaults){
+    check(entries.is_object() && entries.size()<=std::size(modules));
+    PositionMap out;
+    for(auto it=entries.begin();it!=entries.end();++it){
+        check(known(it.key()) && editorScene(it.key())==it.key());
+        const auto& fields=it.value();
+        keys(fields,{"time","date","weather"});
+        auto p=defaults;
+        if(fields.contains("time")){
+            const auto& t=fields.at("time");
+            keys(t,{"layout","x","y"});check(t.size()==3);
+            const auto c=clockChange({},t);
+            p.time={c.layout,c.x,c.y};
+        }
+        const auto badge=[&](const char* key,Position<bool>& b){
+            if(!fields.contains(key))return;
+            const auto& v=fields.at(key);
+            keys(v,{"auto","x","y"});
+            b={v.at("auto").get<bool>(),integer(v.at("x"),0,100),integer(v.at("y"),0,100)};
+        };
+        badge("date",p.date);badge("weather",p.weather);
+        if(!(p==defaults))out.emplace(it.key(),std::move(p));
+    }
+    return out;
+}
+void changeOverlays(Settings& s,const J& j,bool loading){
+    // On disk and in a full backup the styles contain the shared defaults.
+    // Older files have no table, so all scenes inherit their old coordinates.
+    const bool restore=loading || j.contains("positions");
+    const auto scene=j.value("position_module",editorScene(s.id));
+    if(j.contains("position_module")){
+        check(!restore && known(scene) && editorScene(scene)==scene);
+        check(j.contains("clock") || j.contains("details"));
+    }
+    if(!restore && !j.contains("clock") && !j.contains("details"))return;
+    const Positions defaults(s.clock,s.details);
+    const auto previous=s.positionsFor(scene);
+    if(!restore)previous.apply(s.clock,s.details);
+    if(j.contains("clock"))s.clock=clockChange(s.clock,j.at("clock"));
+    if(j.contains("details"))changeDetails(s.details,j.at("details"));
+    if(restore){
+        if(j.contains("positions"))
+            s.positions=std::make_shared<PositionMap>(readPositions(j.at("positions"),Positions(s.clock,s.details)));
+        return;
+    }
+    const Positions next(s.clock,s.details);
+    defaults.apply(s.clock,s.details);
+    if(next==previous)return;
+    auto edits=std::make_shared<PositionMap>(*s.positions);
+    if(next==defaults)edits->erase(scene);
+    else edits->insert_or_assign(scene,next);
+    s.positions=std::move(edits);
+}
+J configuration(const Settings&s,bool live=false){
+    auto c=s.clock;
+    auto d=s.details;
+    const Positions defaults(c,d);
+    if(live)s.positionsFor(editorScene(s.id)).apply(c,d);
     const auto& p=s.place;
     const J location=p.name.empty()?J(nullptr):J{{"name",p.name},{"lat",p.lat/100.},{"lon",p.lon/100.}};
-    return {{"details",{{"date",badgeConfig(d.date)},{"weather",badgeConfig(d.weather)},
+    J out={{"details",{{"date",badgeConfig(d.date)},{"weather",badgeConfig(d.weather)},
                         {"format",d.format},{"units",d.units}}},{"weather_location",location},
             {"id",s.id},{"speed",s.speed},{"overlay",s.overlay},{"brightness",s.brightness},
             {"paused",s.paused},{"power",s.power},{"rotation",s.rotation},
-            {"slideshow",s.slideshow},{"playlist",s.playlist},{"clock",clockConfig(s.clock)},
+            {"slideshow",s.slideshow},{"playlist",s.playlist},{"clock",clockConfig(c)},
             {"auto_effect",s.autoEffect},{"effect_overrides",s.effectOverrides},
             {"aquarium_mix",s.aquariumMix}};
+    if(live)out["position_defaults"]=positionConfig(defaults);
+    if(live || !s.positions->empty()){
+        auto& table=out["positions"];
+        table=J::object();
+        for(const auto& [id,p]:*s.positions)table[id]=positionConfig(p,&defaults);
+    }
+    return out;
 }
 struct PlaybackChange {
     Settings settings;
@@ -116,7 +194,7 @@ struct PlaybackChange {
         const bool retime=select || pulse || a.settings.interval()!=settings.interval();
         if(select || pulse || stop_clip || settings.rotation!=a.settings.rotation ||
            settings.power!=a.settings.power || settings.overlay!=a.settings.overlay ||
-           settings.paused!=a.settings.paused)a.recent.clear();
+           settings.paused!=a.settings.paused || settings.positions!=a.settings.positions)a.recent.clear();
         if(select)a.choose(settings.id);
         const bool reload=!(settings.place==a.settings.place) ||
                           settings.wantsWeather()!=a.settings.wantsWeather();
@@ -137,9 +215,10 @@ struct PlaybackChange {
         if(reschedule)a.plan();
     }
 };
-PlaybackChange prepare(Settings s,const J& j,int maxBrightness) {
+PlaybackChange prepare(Settings s,const J& j,int maxBrightness,bool loading=false) {
     keys(j,{"id","brightness","speed","overlay","power","paused","rotation",
-            "slideshow","playlist","action","clock","details","weather_location","auto_effect","effect_overrides","aquarium_mix","bait"});
+            "slideshow","playlist","action","clock","details","weather_location","auto_effect","effect_overrides",
+            "aquarium_mix","bait","positions","position_module"});
     const auto period=[](const J& item){
         int seconds=integer(item,0,3600);
         check(!seconds || seconds>=5);
@@ -166,9 +245,7 @@ PlaybackChange prepare(Settings s,const J& j,int maxBrightness) {
         check(j.at("speed").is_number() && s.speed>=.25 && s.speed<=3.);
     }
     if(j.contains("overlay"))s.overlay=j.at("overlay").get<bool>();
-    if(j.contains("details"))changeDetails(s.details,j.at("details"));
     if(j.contains("weather_location"))s.place=readPlace(j.at("weather_location"));
-    if(j.contains("clock"))s.clock=clockChange(s.clock,j.at("clock"));
     if(j.contains("paused"))s.paused=j.at("paused").get<bool>();
     if(j.contains("power"))s.power=j.at("power").get<bool>();
     if(j.contains("rotation")){
@@ -211,6 +288,7 @@ PlaybackChange prepare(Settings s,const J& j,int maxBrightness) {
         s.id=modules[(index+n+(action=="prev"?-1:1))%n].id;
     }
     if(step || action=="restart"){s.power=true;s.paused=false;}
+    changeOverlays(s,j,loading);
     const bool select=j.contains("id") || step || action=="restart";
     const bool reschedule=select || action=="stop_studio" || j.contains("slideshow") ||
                           j.contains("playlist") || j.contains("paused") || j.contains("power");
@@ -274,7 +352,7 @@ J state(App&a,bool proxy) {
     char now[16]={};
     auto t=std::time(nullptr);std::tm local{};
     localtime_r(&t,&local);std::strftime(now,sizeof(now),"%H:%M:%S",&local);
-    J out=configuration(cfg);
+    J out=configuration(cfg,true);
     // Keep coordinates in the protected settings file, out of the panel,
     // gallery presets and exported backups.
     out.erase("weather_location");
@@ -431,7 +509,7 @@ void json(Res& r,const J& j) {
 
 void load_settings(App& app,const std::string& path) {
     if(path.empty() || !std::ifstream(path))return;
-    try {prepare(app.settings,parse(read_file(path)),hub75::MAX_BRIGHTNESS).publish(app);}
+    try {prepare(app.settings,parse(read_file(path)),hub75::MAX_BRIGHTNESS,true).publish(app);}
     catch(const std::exception&){std::fprintf(stderr,"Invalid configuration. Using defaults.\n");}
 }
 void serve(App& a,int port,const std::string& state_file) {
@@ -535,19 +613,33 @@ void serve(App& a,int port,const std::string& state_file) {
         try {
             auto draft=parse(q.body);
             check(!draft.empty());
+            std::string target;
+            if(draft.contains("position_module")){
+                target=draft.at("position_module").get<std::string>();
+                check(known(target) && editorScene(target)==target);
+                draft.erase("position_module");
+            }
             std::unique_lock<std::mutex> g(a.guard);
+            const auto scene=target.empty()?editorScene(a.settings.id):target;
+            const bool onScreen=scene==a.clockScene;
             auto cfg=a.settings.clock;
             auto details=a.settings.details;
+            a.settings.positionsFor(scene).apply(cfg,details);
             auto weather=a.currentWeather();
-            auto background=a.clockBackground;
+            auto background=onScreen?a.clockBackground:Frame{};
             const auto time=a.clockTime;
             const int millis=a.clockMillis;
-            const int action=a.clockScene=="clock" && a.effectRemaining ?
+            const int action=onScreen && scene=="clock" && a.effectRemaining ?
                 moduleFor("clock")->duration_ms-a.effectRemaining : -1;
-            auto scene=a.clockScene;
             g.unlock();
             const bool standalone=scene=="clock";
-            if(scene.empty() || scene=="telemetry" || scene=="networkaddress")scene="clock";
+            // A slideshow may have advanced since the editor opened. Use the
+            // original module's clean gallery still without interrupting playback.
+            if(!onScreen && !standalone){
+                const auto& rgb=a.thumbs.at(scene);
+                for(int y=0;y<64;++y)for(int x=0;x<64;++x)
+                    std::memcpy(background.data.data()+Frame::offset(x,y),rgb.data()+3*(64*y+x),3);
+            }
             // Legacy requests contain a flat time style. Rich previews can
             // also show an unsaved city without changing the saved location.
             Layer layer=Layer::Time;
