@@ -139,7 +139,22 @@ sudo systemctl restart clockpitplus.service
 
 The main service starts the local socket automatically. It accepts a single client through a mode 0600 Unix socket. The scanner maps the required GPIO, PWM and clock pages, closes the device descriptors and drops to UID and GID 65534 before reading frames. It validates packet size, channel masks, the per-pulse channel limit and brightness independently. A missing helper or incompatible protocol leaves the panel blank. The web service never opens `/dev/mem`.
 
-When a scan takes more than two seconds to acknowledge, **Telemetry** reports a delayed reply (`stats.panel_waiting`). The phone preview continues. The app holds new panel frames until the scanner answers the outstanding request. A valid reply resumes scanning, and a disconnected or locked scanner leaves the output locked (`stats.panel_fault`). Check both service logs before restarting a locked display.
+When a scan takes more than two seconds to acknowledge, **Control** reports a delayed reply (`stats.panel_waiting`). The phone preview continues. The app holds new panel frames until the scanner answers the outstanding request. A valid reply resumes scanning, and a disconnected or locked scanner leaves the output locked (`stats.panel_fault`). Check both service logs before restarting a locked display.
+
+### Shift timing
+
+The Zero 2 W hardware PWM scanner uses `CLOCKPIT_PWM_SHIFT=readback` by default. It reads the GPIO levels to pace the shift register. It checks the data, address, latch, clock and inactive OE before the rising clock edge and again during the high phase. The latch timing, hardware OE timer, 80-channel limit and minimum 11 ms scan interval stay the same. A dense image can now refresh more often, so check the actual load when raising brightness. **Telemetry** shows complete scans per second separately from animation FPS.
+
+If a different panel or cable needs longer setup time, select the slower shift clock in a separate drop-in. This preserves the local brightness profile.
+
+```sh
+sudo install -d /etc/systemd/system/clockpitplus-pwm@.service.d
+printf '[Service]\nEnvironment=CLOCKPIT_PWM_SHIFT=timed\n' | sudo tee /etc/systemd/system/clockpitplus-pwm@.service.d/shift.conf
+sudo systemctl daemon-reload
+sudo systemctl restart clockpitplus.service
+```
+
+Set the value to `readback` and repeat the reload and restart to restore the faster clock. Direct GPIO mode always uses the timed shift.
 
 ### Brightness and checks
 

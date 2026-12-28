@@ -506,6 +506,7 @@ struct TestBus {
     bool ready() const {return !badMode;}
 };
 
+template<hub75::ShiftClock timing>
 void fault_handling() {
     hub75::Encoder encoder;
     hub75::Frame packed;
@@ -518,49 +519,96 @@ void fault_handling() {
     TestBus bus;
     const auto now=Time::now();
     volatile std::sig_atomic_t stop=0;
-    check(guard.refresh(bus,packed,stop,fault,now)==Result::dropped,"discard incomplete shift");
+    check(guard.refresh<timing>(bus,packed,stop,fault,now)==Result::dropped,"discard incomplete shift");
     check(bus.level()==hub75::OE && !bus.enables && !bus.latches && guard.errors==1 &&
           fault.column==0 && (fault.expected^fault.actual)==hub75::CLK,"blank before latch");
     bus.mismatch=0;
-    check(guard.refresh(bus,packed,stop,fault,now+12ms)==Result::displayed &&
+    check(guard.refresh<timing>(bus,packed,stop,fault,now+12ms)==Result::displayed &&
           bus.enables==2 && bus.latches==2,"restart whole scan");
     bus.mismatch=hub75::CLK;
-    check(guard.refresh(bus,packed,stop,fault,now+6s)==Result::dropped,"isolated missed clock");
-    check(guard.refresh(bus,packed,stop,fault,now+7s)==Result::locked,"repeated clock fault");
+    check(guard.refresh<timing>(bus,packed,stop,fault,now+6s)==Result::dropped,"isolated missed clock");
+    check(guard.refresh<timing>(bus,packed,stop,fault,now+7s)==Result::locked,"repeated clock fault");
     bus.mismatch=0;
-    check(guard.refresh(bus,packed,stop,fault,now+20s)==Result::locked && bus.enables==2,
+    check(guard.refresh<timing>(bus,packed,stop,fault,now+20s)==Result::locked && bus.enables==2,
           "never resume after a persistent fault");
     for (auto error : {hub75::OE,hub75::RED,hub75::LAT,hub75::ADDR}) {
         TestBus fake; fake.mismatch=error;
-        check(hub75::ScanGuard{}.refresh(fake,packed,stop,fault,now)==Result::locked &&
+        check(hub75::ScanGuard{}.refresh<timing>(fake,packed,stop,fault,now)==Result::locked &&
               !fake.enables,"unexpected shift levels must lock");
     }
     TestBus latch;
     latch.mismatch=0;
     latch.missLatch=true;
     hub75::ScanGuard latchGuard;
-    check(latchGuard.refresh(latch,packed,stop,fault,now)==Result::dropped &&
+    check(latchGuard.refresh<timing>(latch,packed,stop,fault,now)==Result::dropped &&
           latch.latches==1 && !latch.enables && latch.level()==hub75::OE,
           "never enable a row after missing a latch");
     latch.missLatch=false;
-    check(latchGuard.refresh(latch,packed,stop,fault,now+15ms)==Result::displayed &&
+    check(latchGuard.refresh<timing>(latch,packed,stop,fault,now+15ms)==Result::displayed &&
           latch.enables==2 && latch.latches==3,"replace the suspect latch with a complete row");
     latch.missLatch=true;
-    check(latchGuard.refresh(latch,packed,stop,fault,now+1s)==Result::locked &&
+    check(latchGuard.refresh<timing>(latch,packed,stop,fault,now+1s)==Result::locked &&
           latch.enables==2,"repeated latch faults lock output");
     for(bool badMode : {false,true}){
         TestBus fake; fake.badMode=badMode; fake.stuck=!badMode;
-        check(hub75::ScanGuard{}.refresh(fake,packed,stop,fault,now)==Result::locked,
+        check(hub75::ScanGuard{}.refresh<timing>(fake,packed,stop,fault,now)==Result::locked,
               "unstable bus cannot resume");
     }
     TestBus failedTimer;
     failedTimer.mismatch=0;
     failedTimer.pulseFault=true;
-    check(hub75::ScanGuard{}.refresh(failedTimer,packed,stop,fault,now)==Result::locked &&
+    check(hub75::ScanGuard{}.refresh<timing>(failedTimer,packed,stop,fault,now)==Result::locked &&
           failedTimer.level()==hub75::OE && !failedTimer.enables,"timer failure must blank");
     packed.peak=hub75::PEAK+1;
-    check(hub75::ScanGuard{}.refresh(bus,packed,stop,fault,now)==Result::locked &&
+    check(hub75::ScanGuard{}.refresh<timing>(bus,packed,stop,fault,now)==Result::locked &&
           bus.enables==2,"reject invalid frame before scan");
+}
+
+void readback_shift() {
+    using namespace hub75;
+    struct Monitor : TestBus {
+        int edges=0;
+        Word setupError=0;
+        bool lowFirst=true;
+        std::vector<Word> words;
+        void set(Word mask) {
+            if(mask&CLK){
+                if((pins&(OE|CLK|LAT))!=OE)lowFirst=false;
+                words.push_back(pins&(ADDR|DATA));
+                ++edges;
+            }
+            TestBus::set(mask);
+        }
+        Word level()const{
+            return TestBus::level()^((pins&CLK)?0:setupError);
+        }
+    };
+    using Mode=hub75::ShiftClock;
+    for (auto scene:{"colorvortex","rainbow"}) {
+        Input in;in.id=scene;in.ms=2187;
+        cp::Frame source;
+        motion(source,in);
+        Encoder encoder;
+        hub75::Frame frame;
+        encoder.encode(source.data,0,frame,231,160);
+        check(frame.pulses>=120 && frame.peak<=80,"full-screen scan regression fixture");
+        Monitor slow,fast;
+        slow.mismatch=fast.mismatch=0;
+        ScanFault fault;
+        volatile std::sig_atomic_t stop=0;
+        check(scan<Mode::timed>(slow,frame,stop,fault) && scan<Mode::readback>(fast,frame,stop,fault),
+              "both shift modes display complete frames");
+        check(fast.lowFirst && fast.words==slow.words && fast.edges==frame.pulses*64 &&
+              fast.enables==frame.pulses && fast.latches==frame.pulses,"identical clock edges and data");
+        for(Word signal:{OE,CLK,LAT,RED,GREEN,BLUE,ADDR}){
+            Monitor bad;
+            bad.mismatch=0;bad.setupError=signal;
+            ScanGuard guard;
+            check(guard.refresh<Mode::readback>(bad,frame,stop,fault,Clock::now())==Result::locked &&
+                  !bad.edges && !bad.enables && !bad.latches && bad.pins==OE &&
+                  std::string(fault.phase)=="setup","bad data before rising edge locks output");
+        }
+    }
 }
 
 void pwm_link() {
@@ -768,7 +816,9 @@ int self_test() {
         new_scenes();
         telemetry();
         panel();
-        fault_handling();
+        fault_handling<hub75::ShiftClock::timed>();
+        fault_handling<hub75::ShiftClock::readback>();
+        readback_shift();
         pwm_link();
         std::printf("PASS  %zu scenes, controls, studio, telemetry and HUB75 encoder\n",
                     std::size(modules));

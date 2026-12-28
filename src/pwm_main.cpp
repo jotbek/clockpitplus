@@ -49,13 +49,14 @@ int probe(PwmBus &bus){
     std::puts("PWM idle verified during 24000 black pulses");
     return stopping?1:0;
 }
+template<ShiftClock timing>
 int run(PwmBus &bus){
     constexpr int fd=STDIN_FILENO;
     ScanGuard guard;
     Frame frame;
     if(!reply(fd,greeting(bus.ceiling)))return 9;
-    std::fprintf(stderr,"HUB75 hardware PWM active, GPIO18 drives OE, GPIO4 monitors OE, max pulses %u/%u us\n",
-                 bus.ceiling/10,bus.ceiling/5);
+    std::fprintf(stderr,"HUB75 hardware PWM active, GPIO18 drives OE, GPIO4 monitors OE, max pulses %u/%u us, %s shift clock\n",
+                 bus.ceiling/10,bus.ceiling/5,timing==ShiftClock::readback?"readback":"timed");
     auto next=Clock::now();
     while(!stopping){
         const auto n=recv(fd,&frame,sizeof frame,MSG_TRUNC);
@@ -78,7 +79,7 @@ int run(PwmBus &bus){
         const auto now=Clock::now();
         next=now+std::chrono::milliseconds(11);
         ScanFault fault;
-        const Result result=guard.refresh(bus,frame,stopping,fault,now);
+        const Result result=guard.refresh<timing>(bus,frame,stopping,fault,now);
         bus.blank();
         if(result!=Result::displayed)fault.report();
         if(result==Result::locked){reply(fd,Ack::locked);break;}
@@ -88,6 +89,12 @@ int run(PwmBus &bus){
 }
 }
 int main(int argc,char **argv){
+    const auto *shift=std::getenv("CLOCKPIT_PWM_SHIFT");
+    const bool timed=shift && !std::strcmp(shift,"timed");
+    if(shift && !timed && std::strcmp(shift,"readback")){
+        std::fputs("Invalid CLOCKPIT_PWM_SHIFT. Use readback or timed.\n",stderr);
+        return 2;
+    }
     const auto period=pwmTicks(std::getenv("CLOCKPIT_PWM_BASE_US"));
     if(!period){
         std::fputs("Invalid CLOCKPIT_PWM_BASE_US. Use 2, 3, 4, 6, 8 or 16.\n",stderr);
@@ -120,7 +127,7 @@ int main(int argc,char **argv){
     if(!g || !p || !c || !relinquish()){std::perror("PWM setup");return 5;}
     PwmBus bus(g,p,c,period);
     if(stopping || !bus.start())return 6;
-    int result=test?probe(bus):run(bus);
+    int result=test?probe(bus):timed?run<ShiftClock::timed>(bus):run<ShiftClock::readback>(bus);
     bus.shutdown();
     if(!bus.Bus::ready() || bus.level()!=OE || (bus.clock[40]&bit(7)))return 8;
     if(!test)reply(STDIN_FILENO,Ack::closed);

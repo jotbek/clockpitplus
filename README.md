@@ -155,7 +155,7 @@ Tap the percentage next to **Brightness** to select a preset or enter an exact l
 
 In hardware PWM mode the scanner shortens the light pulse first and applies any remaining dimming to the color-corrected data. The [encoder](src/hub75_frame.hpp) uses a fixed spatial dither pattern for intermediate intensities. An unchanged frame keeps the same LED masks on every scan, so dark pixels stay still on pause. At close range you may see fine grain in gradients. A pure black pixel stays off. The phone preview shows the RGB source before this conversion.
 
-The scanner splits dense rows to limit each pulse to 80 simultaneous color channels at every setting. Actual supply current requires an external measurement.
+The scanner splits dense rows to limit each pulse to 80 simultaneous color channels at every setting. The Zero 2 W PWM driver uses [GPIO readback](deploy/README.md#shift-timing) to shorten data transfers on full-screen scenes such as Rainbow and Color vortex. Faster scans can increase the average current at the same brightness setting. Actual supply current requires an external measurement.
 
 **Device stats** cycles through nine English pages. At normal speed each page stays visible for four seconds. The phone's **Telemetry** page also offers charts and CSV export.
 
@@ -166,7 +166,7 @@ The scanner splits dense rows to limit each pulse to 80 simultaneous color chann
 
 ## Troubleshooting
 
-**Telemetry → Display → Scan errors** counts scans discarded since the process started. The API exposes `stats.scan_errors` and `stats.panel_fault`. The preview can keep updating while the physical output is locked.
+**Telemetry → Display → Scan errors** includes discarded scans and reply timeouts since the process started. The API exposes `stats.scan_errors`, `stats.panel_waiting` for a delayed reply and `stats.panel_fault` for a locked output. The preview can keep updating while the physical output is locked.
 
 A single missing CLK or LAT edge discards the scan with OE inactive. If the bus returns to a verified idle state, the next scan starts over with a complete row. A second fault within five seconds, another signal fault, an invalid frame or an unstable idle state locks the output until the service restarts.
 

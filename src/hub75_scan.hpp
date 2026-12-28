@@ -15,9 +15,44 @@ struct ScanFault {
     }
 };
 
+enum class ShiftClock { timed, readback };
+
+// Only the dedicated Zero 2 W worker uses the readback clock. The first
+// volatile GPLEV read drains the peripheral write. Check the settled pins
+// on the next read, both before the rising edge and during its high phase.
+// The final read separates the falling edge from the next data change.
+template<ShiftClock timing,class Port>
+inline bool shift(Port &b,const Word *words,Word addr,int y,int p,int k,ScanFault &fault) {
+    for (int x=0;x<SIDE;++x) {
+        const Word data=words[x];
+        b.clear(DATA&~data);
+        if (data) b.set(data);
+        if constexpr(timing==ShiftClock::readback) {
+            (void)b.level();
+            if (Word actual=b.level();actual!=(addr|OE|data)) {
+                b.blank();
+                fault={"setup",y,p,k,x,addr|OE|data,actual};
+                return false;
+            }
+        }else delay_ns(500);
+        b.set(CLK);
+        (void)b.level();
+        if constexpr(timing==ShiftClock::timed)delay_ns(650);
+        if (Word actual=b.level();actual!=(addr|OE|CLK|data)) {
+            b.blank();
+            fault={"shift",y,p,k,x,addr|OE|CLK|data,actual};
+            return false;
+        }
+        b.clear(CLK);
+        if constexpr(timing==ShiftClock::readback)(void)b.level();
+        else delay_ns(250);
+    }
+    return true;
+}
+
 // Keep OE inactive throughout shifting and latching. Never sleep while lit.
 // All DATA, address and clock levels checked before enabling a row.
-template<class Port>
+template<ShiftClock timing=ShiftClock::timed,class Port>
 bool scan(Port &b, const Frame &f, const volatile std::sig_atomic_t &quitting, ScanFault &fault) {
     for (int y=0;y<ROWS && !quitting;++y) {
         const Word addr=address(y);
@@ -28,23 +63,7 @@ bool scan(Port &b, const Frame &f, const volatile std::sig_atomic_t &quitting, S
         for (int p=0;p<PLANES;++p) {
             const Row &row=f.rows[p][y];
             for (int k=0;k<row.parts();++k) {
-                for (int x=0;x<SIDE;++x) {
-                    const Word data=row.mask[k][x];
-                    b.clear(DATA&~data);
-                    if (data) b.set(data);
-                    delay_ns(500);
-                    b.set(CLK);
-                    // Finish the peripheral write before timing the high phase.
-                    (void)b.level();
-                    delay_ns(650);
-                    if (Word actual=b.level();actual!=(addr|OE|CLK|data)) {
-                        b.blank();
-                        fault={"shift",y,p,k,x,addr|OE|CLK|data,actual};
-                        return false;
-                    }
-                    b.clear(CLK);
-                    delay_ns(250);
-                }
+                if(!shift<timing>(b,row.mask[k],addr,y,p,k,fault))return false;
                 b.clear(DATA);
                 b.set(LAT);
                 // Drain the write before measuring the latch pulse, as for CLK.
@@ -83,7 +102,7 @@ struct ScanGuard {
     unsigned long long errors=0;
     Clock::time_point last{};
 
-    template<class Port>
+    template<ShiftClock timing=ShiftClock::timed,class Port>
     Result refresh(Port &bus,const Frame &frame,const volatile std::sig_atomic_t &stop,
                    ScanFault &fault,Clock::time_point now) {
         if(locked)return Result::locked;
@@ -94,7 +113,7 @@ struct ScanGuard {
             fault={"invalid-frame"};
             return Result::locked;
         }
-        if(scan(bus,frame,stop,fault))return Result::displayed;
+        if(scan<timing>(bus,frame,stop,fault))return Result::displayed;
         delay_ns(2000);
         const bool idle=bus.level()==OE && bus.ready();
         delay_ns(2000);
