@@ -53,6 +53,8 @@ Choose a favorite, build a slideshow, adjust brightness and speed, rotate the sc
 
 Open **Gallery → Clockpit+** to find the five scenes shown above. For example, select **Lighthouse** and tap **Thunderstorm** on **Control** to see lightning strike the sea. The preview shows the C++ renderer's 64×64 frames before the LED brightness and color conversion.
 
+Tap the preview label to switch modes. **Live** targets 25 FPS, **Lite** targets 6 FPS, **Eco** updates every two seconds and **Off** stops preview traffic. Browsers that report a data saver preference start in Lite. The choice is saved on this browser. Live uses losslessly compressed batches of recent frames. It skips old frames on slow connections. The preview stops when the tab is hidden. None of these modes changes the animation rate or panel timing on the Pi.
+
 ### Solar journey
 
 <img src="docs/solar-journey.gif" width="256" alt="The camera descends from a map of eight orbits and visits all eight planets in order">
@@ -143,7 +145,7 @@ Check the crop and use **Show on clock** to send the converted frames. The origi
 On Debian 13 or Raspberry Pi OS Trixie, install the dependencies and build in the checkout.
 
 ```sh
-sudo apt install git g++ make pkg-config libcpp-httplib-dev nlohmann-json3-dev libssl-dev python3
+sudo apt install git g++ make pkg-config libcpp-httplib-dev nlohmann-json3-dev libssl-dev zlib1g-dev python3
 git clone https://github.com/jotbek/clockpitplus.git
 cd clockpitplus
 make -j1
@@ -167,6 +169,8 @@ Run `node tests/youtube.cjs` against the same simulator to test links, search, c
 Run `node tests/faces.cjs` to check all four clock previews, saving, canceling, and compatibility with earlier clock settings.
 
 Run `node tests/timers.cjs` to check interval validation, overrides, pausing and automatic playback with the browser tab closed.
+
+Run `node tests/preview.cjs` to measure the Live and Lite preview rates, switch to Eco and Off, cancel a late reply and verify fallback to individual frames.
 
 ## Wire the matrix
 

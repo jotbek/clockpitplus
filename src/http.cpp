@@ -4,6 +4,8 @@
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <openssl/crypto.h>
+#include <charconv>
+#include <zlib.h>
 #include <fstream>
 #include <thread>
 #include <sys/stat.h>
@@ -63,6 +65,9 @@ struct PlaybackChange {
 
     void publish(App& a) {
         const bool retime=select || pulse || a.settings.interval()!=settings.interval();
+        if(select || pulse || stop_clip || settings.rotation!=a.settings.rotation ||
+           settings.power!=a.settings.power || settings.overlay!=a.settings.overlay ||
+           settings.paused!=a.settings.paused)a.recent.clear();
         if(select)a.choose(settings.id);
         a.settings=std::move(settings);
         if(retime)a.autoRemaining=a.settings.interval()*1000;
@@ -192,6 +197,7 @@ J state(App&a,bool proxy) {
     localtime_r(&t,&local);std::strftime(now,sizeof(now),"%H:%M:%S",&local);
     J out=configuration(cfg);
     out["brightness_max"]=maxBrightness;
+    out["preview_hz"]=PreviewBuffer::hz;
     out["classic_url"]=proxy?"/":"";
     out["proxy"]=proxy;
     out["studio_remaining"]=left;
@@ -306,6 +312,37 @@ void serve(App& a,int port,const std::string& state_file) {
         Frame frame;{std::lock_guard<std::mutex> g(a.guard);frame=a.preview;}
         r.set_content(rgb_bytes(frame),"application/octet-stream");
     });
+    server.Get("/api/preview",[&](const Req& q,Res& r){
+        std::uint64_t cursor=0;
+        if(q.has_param("after")){
+            const auto arg=q.get_param_value("after");
+            const char *end=arg.data()+arg.size();
+            const auto result=std::from_chars(arg.data(),end,cursor);
+            if(result.ec!=std::errc{} || result.ptr!=end){r.status=400;return;}
+        }
+        std::unique_lock<std::mutex> lock(a.guard);
+        auto batch=a.recent.since(cursor);
+        lock.unlock();
+        r.set_header("X-Preview-Sequence",std::to_string(batch.cursor));
+        if(batch.reset)r.set_header("X-Preview-Reset","1");
+        std::string bytes;
+        bytes.reserve(batch.frames.size()*64*64*3);
+        for(const auto& frame:batch.frames)bytes+=rgb_bytes(frame);
+        // nginx strips Accept-Encoding before forwarding. The panel opts
+        // into HTTP deflate explicitly. Clients can always request raw RGB.
+        if(!bytes.empty() && q.get_param_value("deflate")=="1"){
+            uLongf length=compressBound(bytes.size());
+            std::string compressed(length,'\0');
+            if(compress2(reinterpret_cast<Bytef*>(compressed.data()),&length,
+                         reinterpret_cast<const Bytef*>(bytes.data()),bytes.size(),
+                         Z_BEST_SPEED)==Z_OK && length<bytes.size()){
+                compressed.resize(length);
+                bytes.swap(compressed);
+                r.set_header("Content-Encoding","deflate");
+            }
+        }
+        r.set_content(bytes,"application/octet-stream");
+    });
     // A draft is rendered on a copy of the clean animation. Editing the
     // clock never advances the scene, alters the live output or writes to SD.
     server.Post("/api/clock-preview",[&](const Req&q,Res&r){
@@ -339,6 +376,7 @@ void serve(App& a,int port,const std::string& state_file) {
         upload.clear();
         std::lock_guard<std::mutex> g(a.guard);
         clip->start=Time::now();a.clip=std::move(clip);a.settings.power=true;
+        a.recent.clear();
     };
     server.Post("/api/set",[&](const Req&q,Res&r){
         try {

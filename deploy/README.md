@@ -74,6 +74,7 @@ Verify that anonymous requests to `/plus/` and `/plus/api/state` require authent
 | --- | --- |
 | `GET api/state` | Settings, module catalog and telemetry as JSON |
 | `GET api/frame` | 12,288 RGB bytes, in rows from top to bottom |
+| `GET api/preview?after=0&deflate=1` | Start Live with the newest frame. Use the returned `X-Preview-Sequence` as `after` on the next request. |
 | `GET api/thumb/aurora` | A thumbnail in the same format |
 | `POST api/set` | Partial update such as `{"id":"terrain","speed":1.25}` |
 | `POST api/clock-preview` | Render a draft clock on the unrotated scene without saving. The response is a 64×64 RGB frame with an `X-Clock-Bounds` header containing x, y, width and height in pixels. |
@@ -90,6 +91,12 @@ The browser sends at most 300 frames at 1–30 FPS with a maximum loop length of
 For each chunk use `Content-Type: application/octet-stream`. Prefix the row-major RGB bytes with the 32 ASCII characters of the upload ID and the zero-based frame offset as a two-byte unsigned integer in network byte order. Send one to eight complete frames in sequence. The largest request is 98,338 bytes and fits the existing 112 KiB proxy limit. The server rejects duplicate, stale and incomplete transfers. Keep the existing authentication, origin checks and proxy limits in place.
 
 One pending clip and one active clip can coexist. Each uses at most 3.52 MiB for pixels. A new upload replaces the pending one. The server discards stalled transfers after 60 seconds. A completed transfer starts only after `finish` and preserves the previous scene. Starting another Studio design, selecting a scene or sending a power or action command invalidates pending transfers.
+
+### Live preview
+
+The renderer keeps eight recent RGB frames in RAM and publishes at most one per 40 ms interval. Each response contains zero to eight complete frames in chronological order, with the same layout as `api/frame`. Use the sequence header as an opaque decimal cursor. Each viewer keeps its own cursor. A new viewer, a scene change or a missed window starts at the latest frame. On `X-Preview-Reset: 1`, discard queued frames.
+
+The optional `deflate=1` flag opts into HTTP deflate compression when that reduces the response size. Browsers decode the response automatically. Omit the flag for raw RGB. The existing authenticated proxy forwards these requests without a streaming connection or additional ports. Each batch is copied under the application lock, then formatted and compressed after releasing the lock.
 
 ### Automatic effects API
 

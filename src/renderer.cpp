@@ -319,6 +319,7 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
         if(effect>=0)reaction(raw,in);
         localTime=in.local;
     }
+    const bool cut=reset || pulse || was_studio!=bool(clip);
     was_studio=bool(clip);
     Frame out=raw;
     if(clip){
@@ -339,6 +340,14 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
         if(app.settings.interval()==cfg.interval())app.autoRemaining=int(std::ceil(untilEffect));
     }
     app.preview=out;
+    // A request can change the scene while this frame is being drawn.
+    // Do not refill a cleared history with the previous view.
+    if(generation==app.generation && trigger==app.trigger && clip==app.clip &&
+       cfg.power==app.settings.power && cfg.paused==app.settings.paused &&
+       cfg.rotation==app.settings.rotation && cfg.overlay==app.settings.overlay){
+        if(cut)app.recent.clear();
+        app.recent.push(out,now);
+    }
     app.clockBackground=raw;
     app.clockTime=localTime;
     app.clockMillis=localMillis;

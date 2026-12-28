@@ -442,6 +442,42 @@ void controls() {
     check(app.settings.id=="aurora", "playlist wrap");
 }
 
+void preview_buffer() {
+    PreviewBuffer buffer;
+    Frame f;
+    auto publish=[&](int n){
+        f.set(0,0,Color(n,0,0));
+        buffer.push(f,Time::time_point{}+n*20ms);
+    };
+    check(buffer.since(0).frames.empty(),"no preview before first render");
+    publish(0);
+    auto initial=buffer.since(0);
+    check(initial.reset && initial.frames.size()==1,"instant first preview");
+    publish(1);
+    check(buffer.since(initial.cursor).frames.empty(),"no duplicate in a 40 ms slot");
+    for(int n=2;n<=16;++n)publish(n);
+    auto batch=buffer.since(initial.cursor);
+    check(!batch.reset && batch.frames.size()==8,"last eight frames available");
+    for(int i=0;i<8;i++)
+        check(batch.frames[i].get(0,0).r==2*(i+1),"preview frame order");
+    auto second=buffer.since(batch.cursor-2);
+    check(second.frames.size()==2 && second.frames.back().data==batch.frames.back().data,
+          "independent preview cursors");
+    publish(18);
+    for(auto after:{initial.cursor,batch.cursor+50}){
+        auto late=buffer.since(after);
+        check(late.reset && late.frames.size()==1 && late.frames[0].get(0,0).r==18,
+              "resynchronize a slow or restarted preview");
+    }
+    auto previous=buffer.since(0).cursor;
+    buffer.clear();publish(19);
+    auto cut=buffer.since(previous);
+    check(cut.reset && cut.frames.size()==1 && cut.frames[0].get(0,0).r==19,
+          "a cut forgets the previous scene");
+    publish(40);
+    check(buffer.since(cut.cursor).reset,"resync after a gap");
+}
+
 void studio() {
     App app;
     Renderer renderer(app);
@@ -975,6 +1011,7 @@ int self_test() {
         controls();
         clock_styles();
         standalone_clocks();
+        preview_buffer();
         studio();
         festive();
         new_scenes();

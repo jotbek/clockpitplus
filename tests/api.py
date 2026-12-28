@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+import zlib
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -289,6 +290,40 @@ class SimulatorAPI(unittest.TestCase):
                 self.change(id="tunnel")
                 self.request(finish, key, 409)
                 self.assertEqual(self.state()["studio_remaining"], 0)
+
+    def test_preview_batches(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with self.simulator(Path(temp), proxy=True):
+                self.assertEqual(self.state()["preview_hz"], 25)
+                self.request("/api/preview", status=403, **{KEY: None})
+                for bad in ("-1", "3.5", "oops", "5x", "18446744073709551616"):
+                    self.request("/api/preview?after=" + bad, status=400)
+                self.change(id="clock", paused=True, clock={"face": "orbit"})
+                time.sleep(.09)
+                still = self.frame()
+                self.assertEqual(len(still), 12288)
+                self.assertEqual(self.request("/api/preview"), still)
+                compressed = self.request("/api/preview?after=0&deflate=1")
+                self.assertEqual(zlib.decompress(compressed), still)
+                self.change(id="solar", paused=False)
+                time.sleep(.09)
+                conn = http.client.HTTPConnection(HOST, self.port, timeout=5)
+                try:
+                    conn.request("GET", "/api/preview", headers=self.headers)
+                    reply = conn.getresponse()
+                    self.assertEqual(reply.getheader("X-Preview-Reset"), "1")
+                    cursor = int(reply.getheader("X-Preview-Sequence"))
+                    self.assertEqual(len(reply.read()), 12288)
+                finally:
+                    conn.close()
+                time.sleep(.16)
+                batch = self.request(f"/api/preview?after={cursor}")
+                self.assertEqual(len(batch) % 12288, 0)
+                self.assertTrue(2 <= len(batch) // 12288 <= 8)
+                self.assertNotEqual(batch[:12288], batch[-12288:])
+                self.change(power=False)
+                self.wait_frame(lambda rgb: rgb == BLACK, "black after power off")
+                self.assertEqual(self.request(f"/api/preview?after={cursor}"), BLACK)
 
     def test_auto_effects(self):
         with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:

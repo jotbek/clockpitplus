@@ -172,7 +172,7 @@ function toast(message) {
 
 let state=null,online=false,connecting=true,page='home',filter='all',visible=true;
 let favorites=new Set(get('stars',[])),scenes=get('scenes',[]);
-let activeChart=null,preview=get('preview','live'),depth=get('depth',false);
+let activeChart=null,preview=get('preview',navigator.connection?.saveData?'lite':'live'),depth=get('depth',false);
 let frame=null,frameTime=0,frameRequests=0,previewRate=null;
 const small=matchMedia('(max-width:820px)');
 const modules=()=>state?.modules||[];
@@ -267,6 +267,12 @@ async function request(path,data,binary=false,signal=null) {
     if(path==='logout')return;
     if(binary) {
       const bytes=new Uint8Array(await response.arrayBuffer());
+      if(path.startsWith('preview?')){
+        const cursor=response.headers.get('X-Preview-Sequence');
+        if(!/^\d{1,20}$/.test(cursor||'')||bytes.length%12288||bytes.length>8*12288)
+          throw new Error('Invalid preview batch');
+        return {bytes,cursor,reset:response.headers.get('X-Preview-Reset')==='1'};
+      }
       if(bytes.length!==12288)throw new Error(tr('Brak obrazu','Frame unavailable'));
       if(path==='clock-preview') {
         const bounds=(response.headers.get('X-Clock-Bounds')||'').split(',').map(Number);
@@ -293,6 +299,7 @@ async function poll() {
     if(start===sequence) {
       connecting=false;
       online=false;
+      cancelFrames();
       sync();
       console.warn('Clockpit+',e.message);
     }
@@ -318,7 +325,9 @@ function send(data,path='set') {
 }
 function receive(s,record) {
   const rebuild=!state||JSON.stringify(s.modules)!==JSON.stringify(state.modules);
-  const refresh=!online||state?.id!==s.id||state?.power!==s.power||showActive()!==(s.studio_remaining>0);
+  const refresh=!online||state?.id!==s.id||state?.power!==s.power||state?.paused!==s.paused||
+    Boolean(state?.brightness)!==Boolean(s.brightness)||
+    state?.rotation!==s.rotation||state?.overlay!==s.overlay||showActive()!==(s.studio_remaining>0);
   state=s;
   connecting=false;
   online=true;
@@ -625,40 +634,93 @@ function screen() {
   else if(!Number($('brightness').value))message=tr('Jasność 0%','Brightness 0%');
   else if(!frame||error)message=tr('Czekam na obraz…','Waiting for frame…');
   put('displayMessage',message);
-  put('feedLabel',preview==='live'?tr('Na żywo','Live'):preview==='eco'?'Eco':tr('Podgląd','Preview'));
+  put('feedLabel',preview==='live'?tr('Na żywo','Live'):preview==='lite'?'Lite':preview==='eco'?'Eco':tr('Podgląd','Preview'));
   $('feed').classList.toggle('live',online&&preview!=='off'&&state.power&&!error);
   $('feedMode').value=preview;
   $('snap').disabled=!!message;
   $('stage').classList.toggle('depth',depth);
   pressed($('depth'),depth);
 }
-let frameTimer,busy=false;
+// Deliver real RGB frames in small batches. Keep at most one outstanding
+// request and present frames at the renderer's preview cadence.
+let frameTimer,feedRequest=null,feedCursor='0',paintTimer=0,due=0,retryBatches=0;
+const pendingFrames=[];
+function resetFrames(){
+  cancelAnimationFrame(paintTimer);
+  paintTimer=due=0;
+  feedCursor='0';
+  pendingFrames.length=0;
+}
+function cancelFrames(){
+  clearTimeout(frameTimer);
+  feedRequest?.abort();
+  feedRequest=null;
+  resetFrames();
+}
+function present(bytes){
+  frame=bytes;
+  frameTime=performance.now();
+  ++frameRequests;
+  screen();
+  paint();
+}
+function paintNext(now){
+  paintTimer=0;
+  if(!pendingFrames.length)return;
+  if(now>=due-3){
+    present(pendingFrames.shift());
+    const period=1000/state.preview_hz;
+    due=Math.max(due+period,now+period/2);
+  }
+  if(pendingFrames.length)paintTimer=requestAnimationFrame(paintNext);
+}
+function enqueue(batch){
+  if(batch.reset)resetFrames();
+  feedCursor=batch.cursor;
+  for(let i=0;i<batch.bytes.length;i+=12288)pendingFrames.push(batch.bytes.subarray(i,i+12288));
+  if(!pendingFrames.length)return;
+  if(pendingFrames.length>6)pendingFrames.splice(0,pendingFrames.length-5);
+  if(!paintTimer){
+    const now=performance.now();
+    if(!due||now-due>60)due=now;
+    paintTimer=requestAnimationFrame(paintNext);
+  }
+}
 function nextFrame(delay) {
+  if(delay===0)cancelFrames();
   clearTimeout(frameTimer);
   if(!document.hidden&&page==='home'&&preview!=='off'&&online)frameTimer=setTimeout(fetchFrame,delay);
 }
 async function fetchFrame() {
   const mini=!visible&&!$('mini').hidden;
-  if(busy||document.hidden||page!=='home'||preview==='off'||!online||(!visible&&!mini))return;
-  busy=true;
+  if(feedRequest||document.hidden||page!=='home'||preview==='off'||!online||(!visible&&!mini))return;
+  const controller=feedRequest=new AbortController();
   const start=performance.now();
+  const still=!state.power||!state.brightness||(state.paused&&!showActive());
+  const live=preview==='live'&&!mini&&!still&&state.preview_hz===25&&start>=retryBatches;
   try{
-    const bytes=await request('frame',null,true);
-    if(preview==='off')return;
-    frame=bytes;
-    frameTime=performance.now();
-    ++frameRequests;
+    const path=live?'preview?after='+feedCursor+'&deflate=1':'frame';
+    const result=await request(path,null,true,controller.signal);
+    if(controller.signal.aborted)return;
+    if(live)enqueue(result);
+    else {resetFrames();present(result)}
+  }catch{
+    if(controller.signal.aborted)return;
+    if(live)retryBatches=performance.now()+15000;
+    resetFrames();
     screen();
-    paint();
-  }catch{screen()}
+  }
   finally {
-    busy=false;
-    const period=preview==='eco'||mini?2000:state.paused||!state.power?1100:165;
-    nextFrame(Math.max(30,period-(performance.now()-start)));
+    if(feedRequest===controller){
+      feedRequest=null;
+      const period=preview==='eco'||mini?2000:still?1100:live?120:165;
+      nextFrame(Math.max(15,period-(performance.now()-start)));
+    }
   }
 }
 function setPreview(next) {
   preview=next;
+  retryBatches=0;
   save('preview',next);
   if(preview==='off')frame=null;
   screen();
@@ -667,7 +729,8 @@ function setPreview(next) {
 }
 $('feedMode').onchange=e=>setPreview(e.target.value);
 $('feed').onclick=()=>{
-  const choices=[['live',tr('Na żywo','Live'),'eye'],['eco','Eco · 2 s','leaf'],['off',tr('Wyłącz podgląd','Preview off'),'blind']];
+  const choices=[['live',tr('Na żywo','Live')+' · 25 FPS','eye'],['lite','Lite · 6 FPS','eye'],
+    ['eco','Eco · 2 s','leaf'],['off',tr('Wyłącz podgląd','Preview off'),'blind']];
   modal(tr('Podgląd matrycy','Matrix preview'),...choices.map(([value,text,name])=>button(text,()=>{
     setPreview(value);
     closeModal();
@@ -1159,7 +1222,7 @@ $('configFile').onchange=async e=>{
 };
 document.addEventListener('visibilitychange',()=>{
   clearTimeout(pollTimer);
-  clearTimeout(frameTimer);
+  cancelFrames();
   if(document.hidden)workshop.stop(true);
   else {scheduleState(0);nextFrame(0);loadThumbnails()}
 });

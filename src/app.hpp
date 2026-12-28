@@ -1,6 +1,7 @@
 #pragma once
 #include "graphics.hpp"
 #include "clock_face.hpp"
+#include "preview.hpp"
 #include "solar.hpp"
 #include "metrics.hpp"
 #include <atomic>
@@ -89,6 +90,7 @@ struct App {
     Metrics metrics;
     Stats stats;
     Frame preview;
+    PreviewBuffer recent;
     Frame clockBackground;
     std::tm clockTime{};
     int clockMillis=0;
