@@ -250,7 +250,8 @@ for(const node of all('[data-go]'))node.onclick=()=>go(node.dataset.go);
 for(const node of all('[data-click]'))node.onclick=()=>$(node.dataset.click).click();
 small.addEventListener('change',nav);
 new IntersectionObserver(entries=>{
-  visible=entries[0].isIntersecting;
+  // The stage may have hidden and reappeared before a single delivery.
+  visible=entries[entries.length-1].isIntersecting;
   nav();
   nextFrame(0);
 }).observe($('stage'));

@@ -17,6 +17,25 @@ async function test(){
     const errors=[];
     page.on('pageerror',err=>errors.push(err.message));
     page.setDefaultTimeout(12000);
+    // Batch both genuine visibility changes into a single observer delivery.
+    // A busy browser can queue hide and show before running the callback.
+    await page.addInitScript(()=>{
+      const Observer=window.IntersectionObserver;
+      window.IntersectionObserver=class extends Observer{
+        constructor(run,options){
+          super((entries,observer)=>{
+            if(window.deferredVisibility && entries[0].target.id==='stage'){
+              window.deferredVisibility.push(...entries);
+              window.releaseVisibility=()=>{
+                const records=window.deferredVisibility;
+                window.deferredVisibility=null;
+                run(records,observer);
+              };
+            }else run(entries,observer);
+          },options);
+        }
+      };
+    });
     await page.goto(host);
     await page.waitForFunction(()=>online&&visible&&frame);
     assert(await page.evaluate(()=>send({id:'solar',paused:false,brightness:255,rotation:0,
@@ -94,6 +113,12 @@ async function test(){
     assert(await page.evaluate(()=>!pendingFrames.length&&!feedRequest));
     await page.evaluate(()=>go('home'));
     await page.waitForFunction(()=>feedCursor!=='0'&&visible);
+    await page.evaluate(()=>{window.deferredVisibility=[];go('telemetry')});
+    await page.waitForFunction(()=>window.deferredVisibility.some(e=>!e.isIntersecting));
+    await page.evaluate(()=>go('home'));
+    await page.waitForFunction(()=>window.deferredVisibility.at(-1)?.isIntersecting===true);
+    assert(await page.evaluate(()=>{window.releaseVisibility();return visible}),'resume with the last visibility record');
+    await page.waitForFunction(()=>feedCursor!=='0'&&visible&&!$('home').hidden);
     assert.deepEqual(errors,[]);
     console.log('PASS  Live',live.fps.toFixed(2),'FPS, Lite',lite.fps.toFixed(2),
       'FPS, Eco, Off, cancellation, fallback and resume');
