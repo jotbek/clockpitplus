@@ -1,5 +1,6 @@
 #include "app.hpp"
-#include "hub75_scan.hpp"
+#include "pwm_link.hpp"
+#include "pwm_gpio.hpp"
 
 #include <cstdio>
 #include <set>
@@ -257,7 +258,12 @@ void telemetry() {
 struct TestBus {
     hub75::Word pins=hub75::OE, mismatch=hub75::CLK;
     int enables=0,latches=0;
-    bool badMode=false,stuck=false;
+    bool badMode=false,stuck=false,pulseFault=false;
+    bool pulse(unsigned) {
+        if(pulseFault)return false;
+        clear(hub75::OE); set(hub75::OE);
+        return true;
+    }
     void set(hub75::Word mask){
         pins|=mask;
         if(mask&hub75::LAT)++latches;
@@ -307,9 +313,64 @@ void fault_handling() {
         check(hub75::ScanGuard{}.refresh(fake,packed,stop,fault,now)==Result::locked,
               "unstable bus cannot resume");
     }
+    TestBus failedTimer;
+    failedTimer.mismatch=0;
+    failedTimer.pulseFault=true;
+    check(hub75::ScanGuard{}.refresh(failedTimer,packed,stop,fault,now)==Result::locked &&
+          failedTimer.level()==hub75::OE && !failedTimer.enables,"timer failure must blank");
     packed.peak=hub75::PEAK+1;
     check(hub75::ScanGuard{}.refresh(bus,packed,stop,fault,now)==Result::locked &&
           bus.enables==2,"reject invalid frame before scan");
+}
+
+void pwm_link() {
+    static_assert(hub75::pwmTicks(nullptr)==20 && hub75::pwmTicks("2")==20);
+    static_assert(hub75::pwmTicks("3")==30 && hub75::pwmTicks("4")==40);
+    static_assert(hub75::pwmTicks("6")==60 && hub75::pwmTicks("8")==80);
+    static_assert(!hub75::pwmTicks("") && !hub75::pwmTicks("0") && !hub75::pwmTicks("5"));
+    static_assert(!hub75::pwmTicks("9") && !hub75::pwmTicks("60") && !hub75::pwmTicks("-1"));
+    using hub75::Ack;
+    using hub75::Result;
+    hub75::Frame frame,decoded;
+    hub75::Encoder encoder;
+    Frame pixels;
+    pixels.set(13,5,{255,0,0});
+    encoder.encode(pixels.data,1234,frame);
+    hub75::PwmClient client;
+    hub75::ScanGuard guard;
+    hub75::ScanFault fault;
+    int pair[2];
+    auto connect_pair=[&]{
+        check(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair)==0,"PWM local socket pair");
+        check(hub75::reply(pair[1],Ack::ready) && client.handshake(pair[0]),"PWM handshake");
+    };
+    connect_pair();
+    for (auto ack:{Ack::shown,Ack::dropped,Ack::shown}) {
+        check(hub75::reply(pair[1],ack),"queue PWM reply");
+        const auto result=client.refresh(frame,guard,fault);
+        check(!guard.locked && result==(ack==Ack::shown?Result::displayed:Result::dropped),
+              "isolated PWM drop is recoverable");
+        check(recv(pair[1],&decoded,sizeof decoded,MSG_TRUNC|MSG_DONTWAIT)==ssize_t(sizeof decoded)
+              && hub75::valid(decoded) && decoded.timestamp==frame.timestamp && decoded.peak==1,
+              "a frame travels as one complete packet");
+    }
+    check(guard.errors==1,"PWM counts one dropped scan");
+    const Ack oversized[]={Ack::shown,Ack::shown};
+    check(hub75::sendPacket(pair[1],oversized,sizeof oversized) &&
+          client.refresh(frame,guard,fault)==Result::locked && guard.locked && guard.errors==2,
+          "never accept a truncated acknowledgement");
+    close(pair[1]);
+    guard={};
+    connect_pair();
+    close(pair[1]);
+    check(client.refresh(frame,guard,fault)==Result::locked && guard.locked,
+          "PWM disconnect locks output without SIGPIPE");
+    guard={};
+    connect_pair();
+    check(hub75::reply(pair[1],Ack::locked) && hub75::reply(pair[1],Ack::closed) &&
+          client.refresh(frame,guard,fault)==Result::locked && guard.locked,
+          "PWM worker lock propagates to the app");
+    close(pair[1]);
 }
 
 void panel() {
@@ -356,6 +417,7 @@ int self_test() {
         telemetry();
         panel();
         fault_handling();
+        pwm_link();
         std::printf("PASS  %zu scenes, controls, studio, telemetry and HUB75 encoder\n",
                     std::size(modules));
         return 0;

@@ -159,7 +159,8 @@ J state(App&a,bool proxy) {
         {"peak_channels",s.peak_channels},{"frames",s.frames},{"skipped",s.skipped},
         {"scan_errors",s.scan_errors},{"panel_fault",s.panel_fault},
         {"rx_kbps",m.rx_kbps},{"tx_kbps",m.tx_kbps},{"load1",m.load1},
-        {"process_mb",m.process_mb},{"ntp",m.ntp},{"driver",a.simulate?"Simulator":"HUB75E · Direct GPIO"}};
+        {"process_mb",m.process_mb},{"ntp",m.ntp},{"driver",a.simulate?"Simulator":
+            (a.hardware_pwm?"HUB75E · Hardware PWM":"HUB75E · Direct GPIO")}};
     return out;
 }
 bool apply_settings(App& a,const J& j,const std::string& file){

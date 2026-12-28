@@ -1,0 +1,11 @@
+[Unit]
+Description=Clockpit+ local HUB75 frame socket
+Before=clockpitplus.service
+
+[Socket]
+ListenSequentialPacket=/run/clockpitplus-pwm.sock
+SocketUser=@USER@
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes

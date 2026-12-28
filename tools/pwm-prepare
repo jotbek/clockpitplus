@@ -1,0 +1,14 @@
+#!/bin/sh
+# Install as a root-owned systemd pre-start helper. The vc4 HDMI card is independent.
+set -eu
+base=/sys/module/snd_bcm2835
+if [ -d "$base" ]; then
+    if [ "$(/usr/bin/cat "$base/parameters/enable_headphones")" != N ] ||
+       [ "$(/usr/bin/cat "$base/parameters/enable_hdmi")" != N ] ||
+       [ "$(/usr/bin/cat "$base/refcnt")" != 0 ]; then
+        echo 'Clockpit+ PWM unavailable: legacy audio is in use. Keeping the panel blank.' >&2
+        exit 0
+    fi
+    # No force, no dependency removal and no system-wide blacklist.
+    /usr/sbin/rmmod snd_bcm2835 || echo 'Cannot release legacy audio. PWM will stay disabled.' >&2
+fi

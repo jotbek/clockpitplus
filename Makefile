@@ -5,8 +5,16 @@ CXXFLAGS += -ffp-contract=off -std=c++17 -Wall -Wextra -Wpedantic -pthread -MMD 
 LDLIBS += $(shell pkg-config --libs cpp-httplib) -lcrypto -pthread
 objects = $(addprefix build/,effects.o motion.o showcase.o reef.o eclipse.o skyline.o metrics.o renderer.o panel.o http.o main.o tests.o)
 
-.PHONY: all test simulate
+.PHONY: all test simulate pwm monitor
 all: build/clockpitplus
+pwm: build/clockpitplus-pwm
+monitor: build/oe-monitor
+build/oe-monitor: tools/oe-monitor.cpp src/hub75_gpio.hpp
+	@mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< -o $@
+build/clockpitplus-pwm: build/pwm_main.o
+	$(CXX) $^ -pthread -o $@.new
+	mv -f $@.new $@
 build/clockpitplus: $(objects)
 	$(CXX) $^ $(LDLIBS) -o $@.new
 	mv -f $@.new $@
@@ -25,4 +33,4 @@ test: all
 	python3 tests/api.py
 simulate: all
 	./build/clockpitplus --simulate
--include $(objects:.o=.d)
+-include $(objects:.o=.d) build/pwm_main.d

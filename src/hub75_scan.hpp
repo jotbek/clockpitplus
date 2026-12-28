@@ -19,7 +19,6 @@ struct ScanFault {
 // All DATA, address and clock levels checked before enabling a row.
 template<class Port>
 bool scan(Port &b, const Frame &f, const volatile std::sig_atomic_t &quitting, ScanFault &fault) {
-    constexpr int ns=2000;
     for (int y=0;y<ROWS && !quitting;++y) {
         const Word addr=address(y);
         b.set(OE);
@@ -61,10 +60,11 @@ bool scan(Port &b, const Frame &f, const volatile std::sig_atomic_t &quitting, S
                     fault={"enable-check",y,p,k,-1,addr|OE,actual};
                     return false;
                 }
-                if (!quitting) {
-                    b.clear(OE);
-                    delay_ns(ns<<p);
-                    b.set(OE);
+                if (!quitting && !b.pulse(p)) {
+                    Word actual=b.level();
+                    b.blank();
+                    fault={"pulse",y,p,k,-1,addr|OE,actual};
+                    return false;
                 }
             }
         }

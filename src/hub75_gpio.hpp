@@ -34,5 +34,11 @@ struct Bus {
         return (level()&(OE|CLK|LAT))==OE;
     }
     void blank() { set(OE); clear(CLK|LAT|DATA|ADDR); }
+    bool pulse(unsigned plane) {
+        clear(OE);
+        delay_ns(2000<<plane);
+        set(OE);
+        return true;
+    }
 };
 } // namespace hub75

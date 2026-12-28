@@ -2,6 +2,7 @@
 // The renderer and scan loop own separate frames. Publish at scan boundaries.
 #include "app.hpp"
 #include "hub75_scan.hpp"
+#include "pwm_link.hpp"
 #include <condition_variable>
 #include <csignal>
 #include <cstdio>
@@ -78,7 +79,7 @@ struct Counters {
     unsigned frames=0,scans=0,peak=0,repeats=0;
 };
 
-static int play(App& app,Bus *bus) {
+static int play(App& app,Bus *bus,PwmClient *pwm=nullptr) {
     if(bus) {bus->blank();pin_thread(2);}
     Exchange q;
     std::thread render(&Exchange::produce,&q,std::ref(app));
@@ -87,6 +88,12 @@ static int play(App& app,Bus *bus) {
     int last=-1, reports=0;
     auto mark=q.start,sim_deadline=q.start;
     ScanGuard safety;
+    if(pwm && !pwm->openSocket()){
+        std::fputs("PWM helper unavailable. Output locked.\n",stderr);
+        safety.locked=true;
+        std::lock_guard<std::mutex> lock(app.guard);
+        app.stats.panel_fault=true;
+    }
     double prep=0,total_ms=0;
     while(!quitting && !app.stop) {
         if(!q.take(front,prep)){
@@ -99,7 +106,7 @@ static int play(App& app,Bus *bus) {
             last=front->timestamp;
         }
         stats.peak=std::max(stats.peak,unsigned(front->peak));
-        if(!bus){
+        if(app.simulate){
             sim_deadline+=milliseconds(10);
             if(sim_deadline<Clock::now())sim_deadline=Clock::now();
             std::this_thread::sleep_until(sim_deadline);
@@ -107,7 +114,7 @@ static int play(App& app,Bus *bus) {
             // Keep the API, diagnostics and preview running with OE inactive.
             std::this_thread::sleep_for(milliseconds(20));
         }else if(!front->pulses) {
-            bus->blank();
+            if(bus)bus->blank();
             std::this_thread::sleep_for(milliseconds(14));
         }else {
             // Sparse pages need a ceiling too. A short frame would otherwise
@@ -115,13 +122,14 @@ static int play(App& app,Bus *bus) {
             const auto start=Clock::now();
             const auto deadline=start+milliseconds(11);
             ScanFault fault;
-            const auto result=safety.refresh(*bus,*front,quitting,fault,start);
+            const auto result=pwm?pwm->refresh(*front,safety,fault):
+                                  safety.refresh(*bus,*front,quitting,fault,start);
             if(result==Result::displayed){
                 ++stats.scans;
             }else{
                 fault.report();
-                std::fprintf(stderr,"HUB75 %s, errors=%llu, idle=%08x\n",
-                    safety.locked?"locked blank":"scan discarded",safety.errors,bus->level());
+                std::fprintf(stderr,"HUB75 %s, errors=%llu\n",
+                    safety.locked?"locked blank":"scan discarded",safety.errors);
                 std::lock_guard<std::mutex> lock(app.guard);
                 app.stats.scan_errors=safety.errors;
                 app.stats.panel_fault=safety.locked;
@@ -148,6 +156,7 @@ static int play(App& app,Bus *bus) {
         }
     }
     if(bus)bus->blank();
+    if(pwm)pwm->finish();
     q.finish();render.join();
     if(bus && bus->level()!=OE){
         std::fprintf(stderr,"HUB75 output not idle after shutdown.\n");
@@ -166,6 +175,10 @@ int panel_loop(App &app) {
     if(mf<0)return 3;
     auto n=read(mf,model,sizeof(model)-1);close(mf);
     if(n<=0 || !std::strstr(model,"Raspberry Pi Zero 2 W"))return 3;
+    if(app.hardware_pwm){
+        PwmClient pwm;
+        return play(app,nullptr,&pwm);
+    }
     int fd=open("/dev/gpiomem",O_RDWR|O_SYNC);
     if(fd<0){std::perror("gpiomem");return 4;}
     void *base=mmap(nullptr,4096,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);

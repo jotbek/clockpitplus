@@ -1,0 +1,28 @@
+[Unit]
+Description=Clockpit+ dedicated HUB75 PWM scanner
+
+[Service]
+Type=exec
+ExecStart=/usr/local/libexec/clockpitplus-pwm
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+CPUAffinity=2
+TimeoutStopSec=3
+DevicePolicy=closed
+DeviceAllow=/dev/mem rw
+DeviceAllow=/dev/gpiomem rw
+CapabilityBoundingSet=CAP_SYS_RAWIO CAP_SETUID CAP_SETGID
+NoNewPrivileges=true
+PrivateNetwork=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+LimitCORE=0
+UMask=0077

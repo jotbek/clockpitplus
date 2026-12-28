@@ -34,6 +34,8 @@ int main(int argc,char **argv){
         std::puts("clockpitplus --test | --simulate | --display [--port N] [--state FILE]");
         return 2;
     }
+    const auto pwm=std::getenv("CLOCKPIT_PWM");
+    app.hardware_pwm=!app.simulate && pwm && std::strcmp(pwm,"1")==0;
     if(auto origin=std::getenv("CLOCKPIT_ORIGIN"))
         app.url=std::string(origin)+"/plus/";
     else app.url="http://127.0.0.1:"+std::to_string(port);

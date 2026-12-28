@@ -73,7 +73,7 @@ struct App {
     std::shared_ptr<const Clip> clip;
     std::map<std::string,std::string> thumbs;
     std::string url;
-    bool simulate=false;
+    bool simulate=false,hardware_pwm=false;
     unsigned generation=1,trigger=0;
     Time::time_point next_slide{};
     std::atomic<bool> stop{false};
