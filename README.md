@@ -34,7 +34,7 @@ Clockpit+ brings 18 scenes from [Clockpit for Pico W](https://github.com/jotbek/
 
 Choose a favorite, build a slideshow, adjust brightness and speed, rotate the screen or pause a scene. Tunnel, Pulsar and Christmas tree 3D have interactive effects.
 
-The [web panel](web/) bundles the HTML, CSS and JavaScript it needs. All controls work from the phone without physical buttons. Python is used for the HTTP tests and the optional device switch on the classic page.
+The [web panel](web/) bundles the HTML, CSS and JavaScript it needs. Control the clock from a phone without physical buttons. Sharing a browser tab for recording requires a compatible browser. Python is used for the HTTP tests and the optional device switch on the classic page.
 
 ### Christmas tree 3D
 
@@ -56,6 +56,17 @@ Open **Studio → Photo & video** and choose a file from your phone or drop one 
 4. **Save** keeps a copy of the converted loop or photo in **Designs** on this browser. You can reopen, edit or remove it. There are slots for 12 media items, plus the 12 most recent pixel and text projects. Clearing site data removes these local copies. Device settings backups exclude them.
 
 Clips are capped at 300 frames and 30 seconds. At 10, 15, 20 and 30 FPS the maximum loop lengths are 30, 20, 15 and 10 seconds. The file limits are 40 MiB for photos and 512 MiB for video. Decoding depends on browser and codec support. Try JPEG, PNG, WebP or an MP4 with H.264 video. For hand-drawn animations and GIF imports of up to four frames, use **Pixels**. **Text** creates a centered or scrolling message.
+
+### YouTube and tab capture
+
+Open **Studio → Photo & video → YouTube**. Use videos you own or have permission to share. Links and searches open on YouTube in another tab. The clock never fetches a YouTube URL. Pasting a link alone does not download the movie.
+
+1. Paste a watch, Shorts, live, embed or `youtu.be` link, or enter search terms. Press Enter or use the link below the field. A start time such as `t=1m5s` is preserved. You can also drop a link onto the editor.
+2. Start the video, return to Studio and select **Share a tab**. Pick only the source tab. Use desktop Chrome or Edge over HTTPS or localhost. This uses the browser's [screen sharing picker](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia) with audio disabled. Windows and whole screens are rejected.
+3. Drag over the video in the live preview to exclude page controls. Select a frame rate and length, then **Capture clip** or **Use a still frame**. Stay in Studio while capturing. Use **Use clip so far** for a shorter take. When capture finishes, sharing ends automatically.
+4. Review the result in the regular editor. Only **Show on clock** sends frames. The original, search terms and links stay off the Pi.
+
+On phones without tab sharing, select **Choose video or recording** and open your own original or an authorized screen recording. A link timestamp also sets the initial trim position when it fits inside the file. If the browser blocks capture or the picture is black, use an authorized source file. You can get your own uploads from [YouTube Studio](https://support.google.com/youtube/answer/56100?hl=en).
 
 ## Run the simulator
 
@@ -80,6 +91,8 @@ mkdir -p .state
 Tests cover the scene catalog, reference frames for Tunnel, all clock fonts and sizes, transparency, positioning, preview accuracy, playback, Studio, settings migration, HTTP authorization, brightness and HUB75 fault handling. Build on the target device because the Makefile uses `-march=native`. A single build job limits memory use on the Pi Zero 2 W.
 
 For an optional browser check, run a separate simulator without a settings file. With Playwright and Chromium installed, run `node tests/studio.cjs` in another terminal. It generates an image and a silent video in memory, then checks local saving, reloading and transfer. It changes the simulator's active scene. Use `CLOCKPIT_TEST_PORT` for a non-default port.
+
+Run `node tests/youtube.cjs` against the same simulator to test links, search, cancellation, cropping and transfer. This test substitutes a local canvas for the sharing picker and intercepts external navigation.
 
 ## Wire the matrix
 

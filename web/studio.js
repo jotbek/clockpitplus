@@ -177,8 +177,8 @@ const workshop=(()=>{
     syncTools();refreshFrames();draw();
     label($('playArt'),playing?tr('Zatrzymaj','Stop'):tr('Odtwórz','Play'));
   }
-  function stop() {
-    mediaStudio.stop();
+  function stop(background=false) {
+    mediaStudio.stop(background===true);
     if(!playing)return;
     clearTimeout(timer);
     playing=false;

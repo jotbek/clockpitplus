@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="app.css">
   <script defer src="app.js"></script>
   <script defer src="studio.js"></script>
+  <script defer src="youtube.js"></script>
   <script defer src="media.js"></script>
   <script defer src="clock.js"></script>
 </head>
@@ -199,19 +200,82 @@
         <div class="stack">
           <h2 data-pl="Twoje zdjęcia i filmy na matrycy">Your photos and videos on the matrix</h2>
           <p data-pl="Ustaw kadr i kolory albo wytnij pętlę do 30 sekund. Na matrycę trafią tylko klatki 64 × 64 bez dźwięku.">Frame a photo, tune the colors or trim a loop up to 30 seconds. Only silent 64 × 64 frames go to the clock.</p>
-          <div class="row wrap">
+          <div class="row wrap" id="mediaSources">
             <button class="primary" id="pickMedia"><i data-icon="upload"></i><span data-pl="Wybierz zdjęcie lub film">Choose photo or video</span></button>
-            <small class="dropHint" data-pl="lub upuść plik tutaj">or drop a file here</small>
+            <button class="subtle" id="openYouTube"><i data-icon="video"></i>YouTube</button>
           </div>
-          <small data-pl="JPG, PNG, WebP i filmy obsługiwane przez tę przeglądarkę">JPG, PNG, WebP and videos this browser can play</small>
+          <small data-pl="Możesz też upuścić plik lub link do YouTube.">You can also drop a file or a YouTube link here.</small>
         </div>
       </div>
+      <article class="card" id="youtubeEditor" hidden>
+        <div class="row">
+          <h2><i data-icon="video"></i>YouTube</h2>
+          <button class="iconBtn end" id="ytClose" data-icon="close" data-label="Wróć do edytora|Back to editor"></button>
+        </div>
+        <div id="ytSteps">
+          <div class="stack">
+            <h3><span>1</span><label for="ytInput" data-pl="Link lub wyszukiwanie">Link or search</label></h3>
+            <input id="ytInput" type="search" autocomplete="off" spellcheck="false" maxlength="1024" enterkeyhint="go" aria-describedby="ytHint">
+            <p id="ytHint" aria-live="polite"></p>
+            <a class="subtle" id="ytOpen" target="_blank" rel="noopener noreferrer"><i data-icon="external"></i><span id="ytTitle"></span></a>
+          </div>
+          <div class="stack">
+            <h3><span>2</span><span data-pl="Wczytaj obraz">Bring in the video</span></h3>
+            <p id="ytShareInfo" data-pl="Uruchom film w drugiej karcie. Wróć tutaj, wybierz tę kartę i zaznacz obszar z filmem.">Play the video in another tab. Return here, share that tab and select the video area.</p>
+            <button class="primary" id="ytShare"><i data-icon="layers"></i><span data-pl="Wybierz kartę">Share a tab</span></button>
+            <p id="ytNoShare" hidden data-pl="Ta przeglądarka nie udostępnia kart. Wybierz własny plik lub dozwolone nagranie ekranu. Na komputerze możesz udostępnić kartę w Chrome lub Edge.">This browser cannot share a tab. Choose your own video or an authorized screen recording. You can also share a tab in desktop Chrome or Edge.</p>
+            <button class="subtle" id="ytFileButton"><i data-icon="upload"></i><span data-pl="Wybierz film lub nagranie">Choose video or recording</span></button>
+            <input id="ytFile" type="file" accept="video/*,.mov,.webm,.mp4,.m4v" hidden>
+          </div>
+        </div>
+        <div id="ytActive" hidden>
+          <div id="ytStage" class="stack">
+            <div id="ytSurface">
+              <video id="ytFeed" muted autoplay playsinline disablepictureinpicture></video>
+              <div id="ytSelection" hidden></div>
+            </div>
+            <div class="row">
+              <p data-pl="Przeciągnij po obrazie, żeby wybrać kadr." id="ytCropHelp">Drag over the preview to select an area.</p>
+              <button class="subtle end" id="ytReset" data-pl="Cała karta">Full tab</button>
+            </div>
+          </div>
+          <div class="stack">
+            <div class="row"><strong class="ytLive" data-pl="Udostępnianie karty">Sharing a tab</strong><button class="subtle end" id="ytStop" data-pl="Zakończ">Stop sharing</button></div>
+            <div class="stack" id="ytSettings">
+              <div class="row">
+                <label for="ytFPS" data-pl="Liczba klatek">Frame rate</label>
+                <select id="ytFPS" class="end">
+                  <option value="5">5 FPS</option><option value="10">10 FPS</option><option value="15" selected>15 FPS</option>
+                  <option value="20">20 FPS</option><option value="25">25 FPS</option><option value="30">30 FPS</option>
+                </select>
+              </div>
+              <div class="slider">
+                <label for="ytSeconds" data-pl="Długość">Length</label>
+                <input id="ytSeconds" type="range" min="1" max="20" value="5">
+                <output id="ytLength" for="ytSeconds"></output>
+              </div>
+              <p id="ytCount"></p>
+              <button class="primary" id="ytRecord"><i data-icon="video"></i><span data-pl="Nagraj fragment">Capture clip</span></button>
+              <button class="subtle" id="ytStill"><i data-icon="camera"></i><span data-pl="Wczytaj jedną klatkę">Use a still frame</span></button>
+            </div>
+            <div id="ytRecording" class="stack" hidden>
+              <label for="ytProgress" id="ytTime"></label>
+              <progress id="ytProgress" max="300" value="0"></progress>
+              <button class="primary" id="ytFinish" data-pl="Użyj nagranej części">Use clip so far</button>
+              <button class="subtle" id="ytCancel" data-pl="Odrzuć nagranie">Discard clip</button>
+            </div>
+          </div>
+        </div>
+        <p id="ytMessage" role="status" hidden></p>
+        <p class="ytPrivacy" data-pl="Używaj materiałów, które możesz udostępniać. Link otwiera YouTube. Studio nie pobiera filmu z serwisu. Na zegar trafią tylko zatwierdzone klatki 64 × 64 bez dźwięku.">Use videos you have permission to share. Links open YouTube without downloading a file. Only the silent 64 × 64 frames you approve go to the clock.</p>
+      </article>
       <p role="alert" id="mediaError" hidden></p>
       <div class="twoCol" id="mediaLoaded" hidden>
         <div class="card mediaPreview">
           <div class="row">
             <div class="sourceName"><strong id="mediaName"></strong><small id="mediaInfo"></small></div>
-            <button class="iconBtn end" id="replaceMedia" data-icon="upload" data-label="Zmień plik|Replace file"></button>
+            <button class="iconBtn end" id="replaceYouTube" data-icon="video" data-label="Wczytaj z YouTube|Import from YouTube"></button>
+            <button class="iconBtn" id="replaceMedia" data-icon="upload" data-label="Zmień plik|Replace file"></button>
             <button class="iconBtn" id="clearMedia" data-icon="trash" data-label="Usuń plik|Remove file"></button>
           </div>
           <div class="mediaFrame">

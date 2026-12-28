@@ -131,7 +131,9 @@ class SimulatorAPI(unittest.TestCase):
         self.assertIn(b'<html lang="en">', html)
         self.assertIn(b'id="editClock"', html)
         self.assertIn(b'src="clock.js"', html)
-        for path in ("/app.js", "/app.css", "/studio.js", "/media.js", "/clock.js"):
+        self.assertIn(b'id="openYouTube"', html)
+        self.assertIn(b'src="youtube.js"', html)
+        for path in ("/app.js", "/app.css", "/studio.js", "/youtube.js", "/media.js", "/clock.js"):
             self.assertTrue(self.request(path), path)
         modules = info["modules"]
         ids = {module["id"] for module in modules}

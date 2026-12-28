@@ -3,6 +3,8 @@
 const $=id=>document.getElementById(id);
 const all=selector=>Array.from(document.querySelectorAll(selector));
 const paths={
+  video:'M3 8a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Zm7 1 5 3-5 3Z',
+  external:'M14 4h6v6m0-6L10 14m0-9H5v14h14v-5',
   thermo:'M14 13.5V5a3 3 0 0 0-6 0v8.5a5 5 0 1 0 6 0ZM11 9v8m0-1.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 1 0 0-3ZM17 5h3m-3 4h2',
   wifi:'M2 8a16 16 0 0 1 20 0M5 11.5a11 11 0 0 1 14 0M8 15a6.5 6.5 0 0 1 8 0M12 18a1 1 0 1 1 0 2 1 1 0 1 1 0-2Z',
   chevron:'m9 6 6 6-6 6',
@@ -1036,7 +1038,7 @@ $('configFile').onchange=async e=>{
 document.addEventListener('visibilitychange',()=>{
   clearTimeout(pollTimer);
   clearTimeout(frameTimer);
-  if(document.hidden)workshop.stop();
+  if(document.hidden)workshop.stop(true);
   else {scheduleState(0);nextFrame(0);loadThumbnails()}
 });
 document.addEventListener('DOMContentLoaded',()=>{

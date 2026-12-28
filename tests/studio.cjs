@@ -69,7 +69,17 @@ async function test(){
     await page.locator('#copyToPixels').click();
     assert(await page.locator('#artEditor').isVisible());
     await page.locator('#mediaMode').click();
-    await load(1,'sample.webm','video/webm');
+    await page.evaluate(()=>Object.defineProperty(navigator.mediaDevices,'getDisplayMedia',{value:undefined}));
+    await page.locator('#replaceYouTube').click();
+    await page.locator('#ytInput').fill('https://youtu.be/abcd1234XYZ?t=1s');
+    assert(await page.locator('#ytNoShare').isVisible());
+    assert(await page.locator('#ytShare').isHidden());
+    await page.locator('#ytFile').setInputFiles({name:'sample.webm',mimeType:'video/webm',
+      buffer:Buffer.from(sample[1].split(',')[1],'base64')});
+    await page.waitForFunction(()=>document.getElementById('mediaName').textContent==='sample.webm'&&
+      !document.getElementById('exportMedia').disabled);
+    assert.equal(await page.locator('#mediaStart').inputValue(),'1');
+    await page.locator('#mediaStart').fill('0');
     const requests=[];
     page.on('request',req=>{
       if(req.url().includes('/api/media/'))requests.push([req.url().split('/').pop(),req.postDataBuffer().length]);

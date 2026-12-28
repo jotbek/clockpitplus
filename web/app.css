@@ -460,6 +460,38 @@ dialog::backdrop {background:#06090dc9;backdrop-filter:blur(4px)}
 #mediaDrop h2 {font-size:clamp(23px,2.4vw,31px);max-width:20ch;letter-spacing:-.04em}
 #mediaDrop p {font-size:15px;color:var(--sub)}
 #mediaDrop .mediaFrame {width:clamp(185px,24vw,300px);transform:rotate(-4deg);margin:0;flex:none}
+#openYouTube i,#replaceYouTube:not(:hover) svg,#youtubeEditor h2 i {color:#ff6257}
+:root.light #openYouTube i,:root.light #replaceYouTube svg,:root.light #youtubeEditor h2 i {color:#bc261c}
+#youtubeEditor {max-width:1090px;margin:0 auto}
+#ytSteps,#ytActive {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);align-items:start}
+#ytSteps>div {background:var(--raised);border-radius:16px;padding:20px;gap:14px;height:100%}
+#ytSteps h3 {display:flex;align-items:center;margin:0 0 2px;gap:9px;font-size:16px;font-weight:600;letter-spacing:-.02em}
+#ytSteps h3>span:first-child {background:var(--tint);color:var(--accent);border-radius:50%;width:26px;
+  line-height:26px;text-align:center;font-size:14px;font-weight:650}
+#ytSteps .subtle {background:var(--card);border-color:var(--edge)}
+#ytSteps button.subtle {margin-top:auto}
+#ytOpen {display:flex;justify-content:center;align-items:center;gap:8px;font-size:14px;
+  font-weight:600;border-radius:11px;text-decoration:none;margin-top:auto}
+#ytOpen[aria-disabled=true] {opacity:.55;cursor:default}
+#ytOpen:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+#ytOpen[href]:hover,#ytSteps button.subtle:hover {background:var(--hover)}
+#ytMessage,#ytHint.error {color:var(--error)}
+#ytHint {overflow-wrap:anywhere}
+.ytPrivacy {border-top:1px solid var(--line);padding-top:14px}
+#ytActive {grid-template-columns:minmax(0,1.58fr) minmax(310px,1fr)}
+#ytStage {min-width:0;gap:10px;align-items:center}
+#ytStage>.row {width:100%}
+#ytSurface {isolation:isolate;position:relative;overflow:hidden;border-radius:12px;
+  outline:1px solid var(--line);background:#030408;touch-action:none;cursor:crosshair;user-select:none;max-width:100%}
+#ytFeed {pointer-events:none;display:block;width:100%;height:auto}
+#ytSelection {position:absolute;box-shadow:0 0 0 3000px #030408b3;outline:2px solid var(--hot);
+  border:1px solid #fff9;pointer-events:none}
+#ytReset,#ytStop {flex:none}
+#ytSettings .slider {grid-template-columns:75px minmax(0,1fr) 55px}
+#ytProgress {width:100%;height:10px;accent-color:var(--hot)}
+.ytLive {display:flex;gap:8px;align-items:center;font-size:14px}
+.ytLive:before {content:"";flex:none;width:9px;height:9px;background:var(--hot);border-radius:50%}
+#ytSettings,#ytRecording {gap:12px}
 .mediaFrame {isolation:isolate;position:relative;margin:16px auto;width:100%;background:#030408;
   border:6px solid #06070d;border-radius:12px;outline:1px solid var(--edge);box-shadow:0 12px 25px #0003}
 .mediaFrame canvas {width:100%;aspect-ratio:1;border-radius:6px}
@@ -504,9 +536,16 @@ dialog::backdrop {background:#06090dc9;backdrop-filter:blur(4px)}
   .mediaOptions article {padding-block:14px;gap:5px}
   #studioModes {margin-bottom:10px}
   #studioModes .filters {gap:2px}
-  .dropHint {display:none}
+  #mediaSources {justify-content:center}
+  #ytSteps,#ytActive {grid-template-columns:minmax(0,1fr);gap:14px}
+  #ytSteps>div {padding:14px;gap:11px}
+  #youtubeEditor {gap:12px}
+  #ytInput::placeholder {font-size:14px}
 }
 @media(max-width:360px) {
+  #mediaSources {width:100%}
+  #mediaSources button {width:100%}
+  #ytStop,#ytReset {padding-inline:9px}
   #studioModes .filters button {padding:0 8px}
   #mediaVideo .slider {grid-template-columns:74px minmax(0,1fr) 64px}
   #mediaTime {font-size:11px}

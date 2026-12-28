@@ -264,7 +264,7 @@ void serve(App& a,int port,const std::string& state_file) {
         if(q.method!="GET" && q.method!="POST"){r.status=405;return Result::Handled;}
         return Result::Unhandled;
     });
-    for(const std::string file:{"index.html","app.css","app.js","studio.js","media.js","clock.js"}) {
+    for(const std::string file:{"index.html","app.css","app.js","studio.js","youtube.js","media.js","clock.js"}) {
         const std::string mime=file=="index.html"?"text/html":file=="app.css"?"text/css":"application/javascript";
         const auto body=read_file("web/"+file);
         server.Get(file=="index.html"?"/":"/"+file,[body,mime](const Req&,Res& r){
