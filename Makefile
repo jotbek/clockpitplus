@@ -3,7 +3,9 @@ CPPFLAGS += -Isrc $(shell pkg-config --cflags cpp-httplib)
 CXXFLAGS ?= -O3 -march=native
 CXXFLAGS += -ffp-contract=off -std=c++17 -Wall -Wextra -Wpedantic -pthread -MMD -MP
 LDLIBS += $(shell pkg-config --libs cpp-httplib) -lcrypto -pthread
-objects = $(addprefix build/,effects.o motion.o showcase.o reef.o eclipse.o skyline.o christmas.o reactions.o metrics.o clock_face.o renderer.o panel.o http.o main.o tests.o)
+scenes = effects.o motion.o showcase.o reef.o eclipse.o skyline.o christmas.o \
+         koi.o planet.o clockwork.o butterfly.o lighthouse.o reactions.o
+objects = $(addprefix build/,$(scenes) metrics.o clock_face.o renderer.o panel.o http.o main.o tests.o)
 
 .PHONY: all test simulate pwm monitor
 all: build/clockpitplus

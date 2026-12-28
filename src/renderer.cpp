@@ -186,6 +186,11 @@ void scene(Frame&f,const Input&in,const Metrics&m,const Stats&s,const std::strin
     else if(id=="reef")reef(f,in);
     else if(id=="skyline")skyline(f,in);
     else if(id=="santree")christmas(f,in);
+    else if(id=="koi")koi(f,in);
+    else if(id=="planet")planet(f,in);
+    else if(id=="clockwork")clockwork(f,in);
+    else if(id=="butterfly")butterfly(f,in);
+    else if(id=="lighthouse")lighthouse(f,in);
     else{
         effects(f,in);
         motion(f,in);
@@ -218,6 +223,7 @@ void make_thumbs(App& a) {
         if(in.id=="bounce")in.ms=3350;
         if(in.id=="reef")in.ms=3000;
         if(in.id=="skyline")in.ms=900;
+        if(in.id=="lighthouse")in.ms=0;
         if(in.id=="telemetry")in.ms=5000;
         if(in.id=="daycycle")in.local.tm_hour=17;
         scene(f,in,a.metrics,a.stats,a.url);

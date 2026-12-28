@@ -38,6 +38,11 @@ inline constexpr Module modules[]={
     {"eclipse","Czarna dziura","Black hole","plus","quasar","Quasar","Kwazar"},
     {"reef","Meduza","Jellyfish","plus","shoal","Fish school","Ławica"},
     {"skyline","Noc nad miastem","Fireworks over the city","plus","finale","Finale","Finał"},
+    {"koi","Staw z karpiami koi","Koi pond","plus","feed","Feeding time","Karmienie"},
+    {"planet","Błękitna planeta","Blue planet","plus","launch","Launch","Start rakiety"},
+    {"clockwork","Mechanizm zegarka","Clockwork","plus","explode","Exploded view","Rozłóż zegarek"},
+    {"butterfly","Motyl Morpho","Blue morpho","plus","flutter","Butterfly swarm","Rój motyli"},
+    {"lighthouse","Latarnia morska","Lighthouse","plus","storm","Thunderstorm","Burza"},
     {"telemetry","Device stats","Device stats","device","vitals","Vitals","Vitals"},
     {"networkaddress","Adres sieciowy","Network address","device","beacon","Beacon","Sygnał"}
 };
@@ -58,7 +63,7 @@ struct Stats {
     double fps=0,scan_hz=0,render_ms=0;
     unsigned peak_channels=0;
     std::uint64_t frames=0,skipped=0,scan_errors=0;
-    bool panel_fault=false;
+    bool panel_fault=false,panel_waiting=false;
 };
 struct Clip {
     std::vector<Frame> frames;

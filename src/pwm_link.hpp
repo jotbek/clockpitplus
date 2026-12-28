@@ -31,13 +31,15 @@ inline bool reply(int fd,Ack ack){
 class PwmClient {
     int fd=-1;
     int ceiling=0;
-    bool connected=false;
-    Ack readAck(){
+    bool connected=false,awaiting=false;
+    Ack readAck(bool *timeout=nullptr){
         Ack ack{};
         // SIGTERM may interrupt the last in-flight frame during a normal
         // service restart. Finish that packet before asking the scanner to quit.
         ssize_t n;
-        do {n=recv(fd,&ack,sizeof ack,MSG_TRUNC);} while(n<0 && errno==EINTR);
+        const int flags=MSG_TRUNC | (timeout && awaiting?MSG_DONTWAIT:0);
+        do {n=recv(fd,&ack,sizeof ack,flags);} while(n<0 && errno==EINTR);
+        if(timeout)*timeout=n<0 && (errno==EAGAIN || errno==EWOULDBLOCK);
         return n==ssize_t(sizeof ack)?ack:Ack::closed;
     }
 public:
@@ -45,6 +47,7 @@ public:
     PwmClient(const PwmClient&)=delete;
     ~PwmClient(){finish();}
     int maxTicks() const { return ceiling; }
+    bool waiting() const { return awaiting; }
     bool openSocket(){
         const int sock=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0);
         if(sock<0)return false;
@@ -73,12 +76,25 @@ public:
         if(fd<0)return;
         if(connected){shutdown(fd,SHUT_WR);readAck();}
         close(fd);
-        fd=-1;connected=false;
+        fd=-1;connected=false;awaiting=false;
     }
     Result refresh(const Frame &frame,ScanGuard &guard,ScanFault &fault){
+        if(guard.locked)return Result::locked;
         Ack ack=Ack::closed;
-        if(connected && sendPacket(fd,&frame,sizeof frame))
-            ack=readAck();
+        bool timeout=false;
+        // There can be only one unacknowledged scan. A read timeout tells
+        // us nothing about the GPIO result. Poll that same packet while the
+        // preview stays live. Never send another frame or reopen the socket
+        // until we know the outcome of the outstanding scan.
+        if(connected && (awaiting || sendPacket(fd,&frame,sizeof frame)))
+            ack=readAck(&timeout);
+        if(timeout){
+            if(!awaiting)++guard.errors;
+            awaiting=true;
+            fault={"pwm-ack-timeout"};
+            return Result::pending;
+        }
+        awaiting=false;
         if(ack==Ack::shown)return Result::displayed;
         ++guard.errors;
         if(ack==Ack::dropped){

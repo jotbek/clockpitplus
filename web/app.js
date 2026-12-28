@@ -368,6 +368,7 @@ function sync() {
   put('connected',online?'Online':connecting?tr('Łączenie…','Connecting…'):'Offline');
   $('lost').hidden=online||connecting;
   $('panelFault').hidden=!online||state?.stats?.panel_fault!==true;
+  $('panelWaiting').hidden=!online||state?.stats?.panel_waiting!==true;
   put('lostMessage',tr('Brak połączenia z matrycą. Ponawiam próbę…','Disconnected from the display. Retrying…'));
   $('devices').hidden=!switchAvailable();
   if(switchAvailable())$('classic').href=state.classic_url;

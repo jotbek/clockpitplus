@@ -125,6 +125,7 @@ class SimulatorAPI(unittest.TestCase):
         self.assertEqual(info["stats"]["driver"], "Simulator")
         self.assertIsNone(info["stats"]["scan_hz"])
         self.assertIs(info["stats"]["panel_fault"], False)
+        self.assertIs(info["stats"]["panel_waiting"], False)
         self.assertEqual(info["stats"]["scan_errors"], 0)
         self.assertIsNone(info["stats"]["input_v"])
         html = self.request("/")
@@ -141,8 +142,8 @@ class SimulatorAPI(unittest.TestCase):
         actions = {module["action"] for module in modules}
         self.assertEqual(len(actions), len(ids))
         self.assertFalse(actions & {"", "prev", "next", "stop_studio", "restart"})
-        self.assertGreaterEqual(len(ids), 24)
-        self.assertTrue({"eclipse","reef","skyline"}.issubset(ids))
+        self.assertGreaterEqual(len(ids), 29)
+        self.assertTrue({"eclipse","reef","skyline","koi","planet","clockwork","butterfly","lighthouse"}.issubset(ids))
         self.request("/api/thumb/unknown", status=404)
         self.change(power=False)
         previous = self.wait_frame(lambda f: f == BLACK, "power off")

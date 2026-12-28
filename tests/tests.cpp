@@ -81,7 +81,8 @@ void new_scenes() {
     hub75::Encoder encoder;
     hub75::Frame packed;
     auto t = Time::now();
-    for (std::string id : {"eclipse", "reef", "skyline", "santree"}) {
+    for (std::string id : {"eclipse", "reef", "skyline", "santree", "koi", "planet",
+                           "clockwork", "butterfly", "lighthouse"}) {
         app.choose(id);
         std::set<std::uint32_t> frames;
         for (int ms : {0, 900, 2700, 8000, 14500, 27980, 28000, 67310, 3600000}) {
@@ -616,6 +617,40 @@ void pwm_link() {
           client.refresh(frame,guard,fault)==Result::locked && guard.locked,
           "PWM worker lock propagates to the app");
     close(pair[1]);
+    // Exercise SO_RCVTIMEO on a real socket. Even with a delayed scanner
+    // only one frame may be in flight.
+    for (Ack delayed:{Ack::shown,Ack::dropped,Ack::locked,Ack::closed}) {
+        guard={};
+        connect_pair();
+        timeval timeout{0,12000};
+        check(!setsockopt(pair[0],SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof timeout),
+              "test PWM timeout");
+        check(client.refresh(frame,guard,fault)==Result::pending && !guard.locked &&
+              client.waiting() && guard.errors==1,"late acknowledgement is pending");
+        check(recv(pair[1],&decoded,sizeof decoded,MSG_DONTWAIT)==ssize_t(sizeof decoded),
+              "single in-flight frame");
+        for(int i=0;i<5;i++)
+            check(client.refresh(frame,guard,fault)==Result::pending && guard.errors==1,
+                  "waiting never counts duplicate errors");
+        check(recv(pair[1],&decoded,sizeof decoded,MSG_DONTWAIT)<0 &&
+              (errno==EAGAIN||errno==EWOULDBLOCK),"no second frame before confirmation");
+        if(delayed==Ack::closed)close(pair[1]);
+        else check(hub75::reply(pair[1],delayed),"delayed scan result");
+        if(delayed==Ack::locked)check(hub75::reply(pair[1],Ack::closed),"worker shutdown");
+        auto result=client.refresh(frame,guard,fault);
+        check(!client.waiting(),"waiting state ends when the result arrives");
+        if(delayed==Ack::shown||delayed==Ack::dropped){
+            check(!guard.locked && result==(delayed==Ack::shown?Result::displayed:Result::dropped),
+                  "preserve a valid delayed reply");
+            check(hub75::reply(pair[1],Ack::shown) &&
+                  client.refresh(frame,guard,fault)==Result::displayed,"new scan after recovery");
+            check(recv(pair[1],&decoded,sizeof decoded,MSG_DONTWAIT)==ssize_t(sizeof decoded),
+                  "exactly one new scan");
+            check(hub75::reply(pair[1],Ack::closed),"close after recovery");
+            client.finish();
+        }else check(guard.locked && result==Result::locked,"disconnect and hard lock stay fatal");
+        if(delayed!=Ack::closed)close(pair[1]);
+    }
 }
 
 void panel() {

@@ -78,5 +78,10 @@ void reef(Frame&,const Input&);
 void eclipse(Frame&,const Input&);
 void skyline(Frame&,const Input&);
 void christmas(Frame&,const Input&);
+void koi(Frame&,const Input&);
+void planet(Frame&,const Input&);
+void clockwork(Frame&,const Input&);
+void butterfly(Frame&,const Input&);
+void lighthouse(Frame&,const Input&);
 void reaction(Frame&,const Input&);
 }

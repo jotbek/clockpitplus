@@ -119,7 +119,7 @@ static int play(App& app,Bus *bus,PwmClient *pwm=nullptr) {
         }else if(safety.locked) {
             // Keep the API, diagnostics and preview running with OE inactive.
             std::this_thread::sleep_for(milliseconds(20));
-        }else if(!front->pulses) {
+        }else if(!front->pulses && !(pwm && pwm->waiting())) {
             if(bus)bus->blank();
             std::this_thread::sleep_for(milliseconds(14));
         }else {
@@ -128,17 +128,24 @@ static int play(App& app,Bus *bus,PwmClient *pwm=nullptr) {
             const auto start=Clock::now();
             const auto deadline=start+milliseconds(11);
             ScanFault fault;
+            const bool waiting=pwm && pwm->waiting();
             const auto result=pwm?pwm->refresh(*front,safety,fault):
                                   safety.refresh(*bus,*front,quitting,fault,start);
-            if(result==Result::displayed){
-                ++stats.scans;
-            }else{
+            if(result==Result::displayed)++stats.scans;
+            if(result==Result::pending && !waiting){
+                std::fputs("HUB75 PWM reply delayed, holding new frames\n",stderr);
+            }else if(result==Result::dropped || result==Result::locked){
                 fault.report();
                 std::fprintf(stderr,"HUB75 %s, errors=%llu\n",
                     safety.locked?"locked blank":"scan discarded",safety.errors);
+            }else if(result==Result::displayed && waiting){
+                std::fputs("HUB75 delayed scan confirmed, resuming\n",stderr);
+            }
+            if((result==Result::pending)!=waiting || result==Result::locked || result==Result::dropped){
                 std::lock_guard<std::mutex> lock(app.guard);
                 app.stats.scan_errors=safety.errors;
                 app.stats.panel_fault=safety.locked;
+                app.stats.panel_waiting=result==Result::pending;
             }
             if(Clock::now()<deadline)std::this_thread::sleep_until(deadline);
         }
@@ -148,11 +155,12 @@ static int play(App& app,Bus *bus,PwmClient *pwm=nullptr) {
             {
                 std::lock_guard<std::mutex> lock(app.guard);
                 auto &s=app.stats;
-                s.fps=safety.locked?0:stats.frames/dt;
-                s.scan_hz=safety.locked?0:stats.scans/dt;
-                s.peak_channels=safety.locked?0:stats.peak;
+                const bool blocked=safety.locked||s.panel_waiting;
+                s.fps=blocked?0:stats.frames/dt;
+                s.scan_hz=blocked?0:stats.scans/dt;
+                s.peak_channels=blocked?0:stats.peak;
                 s.render_ms=total_ms/std::max(1u,stats.frames);
-                if(!safety.locked)s.frames+=stats.frames;
+                if(!blocked)s.frames+=stats.frames;
                 s.skipped+=stats.repeats;
             }
             if(++reports%60==1 && !safety.locked)

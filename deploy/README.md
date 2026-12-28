@@ -139,6 +139,8 @@ sudo systemctl restart clockpitplus.service
 
 The main service starts the local socket automatically. It accepts a single client through a mode 0600 Unix socket. The scanner maps the required GPIO, PWM and clock pages, closes the device descriptors and drops to UID and GID 65534 before reading frames. It validates packet size, channel masks, the per-pulse channel limit and brightness independently. A missing helper or incompatible protocol leaves the panel blank. The web service never opens `/dev/mem`.
 
+When a scan takes more than two seconds to acknowledge, **Telemetry** reports a delayed reply (`stats.panel_waiting`). The phone preview continues. The app holds new panel frames until the scanner answers the outstanding request. A valid reply resumes scanning, and a disconnected or locked scanner leaves the output locked (`stats.panel_fault`). Check both service logs before restarting a locked display.
+
 ### Brightness and checks
 
 The **scanner** service sets the local ceiling with `CLOCKPIT_PWM_BASE_US`. The second pulse lasts twice as long as the first. The web app reads `brightness_max` from the device and cannot change this ceiling.

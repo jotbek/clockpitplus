@@ -74,7 +74,7 @@ bool scan(Port &b, const Frame &f, const volatile std::sig_atomic_t &quitting, S
     return true;
 }
 
-enum class Result { displayed, dropped, locked };
+enum class Result { displayed, dropped, locked, pending };
 
 // A missed shift or latch edge can corrupt the whole row. Abandon the
 // scan with OE inactive. A new complete shift can replace a suspect latch.

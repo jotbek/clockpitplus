@@ -189,7 +189,7 @@ J state(App&a,bool proxy) {
         {"throttled",m.throttled},{"ip",m.ip},{"hostname",m.hostname},{"model",m.model},
         {"os",m.os},{"time",now},{"voltage_source",m.voltage_source},
         {"peak_channels",s.peak_channels},{"frames",s.frames},{"skipped",s.skipped},
-        {"scan_errors",s.scan_errors},{"panel_fault",s.panel_fault},
+        {"scan_errors",s.scan_errors},{"panel_fault",s.panel_fault},{"panel_waiting",s.panel_waiting},
         {"rx_kbps",m.rx_kbps},{"tx_kbps",m.tx_kbps},{"load1",m.load1},
         {"process_mb",m.process_mb},{"ntp",m.ntp},{"driver",a.simulate?"Simulator":
             (a.hardware_pwm?"HUB75E · Hardware PWM":"HUB75E · Direct GPIO")}};

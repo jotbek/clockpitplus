@@ -64,7 +64,8 @@ struct Face {
 
 bool cornerScene(const std::string& id){
     return id=="tunnel" || id=="pulsar" || id=="spiral" || id=="eclipse" ||
-           id=="reef" || id=="skyline";
+           id=="reef" || id=="skyline" || id=="koi" || id=="planet" ||
+           id=="clockwork" || id=="butterfly" || id=="lighthouse";
 }
 }
 

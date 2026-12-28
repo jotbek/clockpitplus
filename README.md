@@ -1,6 +1,6 @@
 # Clockpit+
 
-A 64×64 RGB matrix clock with 24 scenes and a phone remote. The C++17 renderer runs on a Raspberry Pi Zero 2 W. The web panel starts in English and includes an optional Polish translation. A Linux simulator lets you try the controls without a matrix.
+A 64×64 RGB matrix clock with 29 interactive scenes and a phone remote. The C++17 renderer runs on a Raspberry Pi Zero 2 W. The web panel starts in English and includes an optional Polish translation. A Linux simulator lets you try the controls without a matrix.
 
 ![Black hole, Jellyfish and Fireworks over the city rendered by the C++ engine](docs/showcase.gif)
 
@@ -29,10 +29,14 @@ Clockpit+ brings 18 scenes from [Clockpit for Pico W](https://github.com/jotbek/
 | Time and network | Clock, Day cycle, Network address |
 | Motion and geometry | Tunnel 3D, Pulsar 3D, Donut, Spiral, Bounce, Maze, Mandelbrot |
 | Color and simulation | Fire plasma, Game of Life, Matrix rain, Color vortex, Lava, Fireplace, Rainbow, Christmas tree 3D |
-| Clockpit+ originals | Northern lights, Terrain flight, Black hole, Jellyfish, Fireworks over the city |
+| Clockpit+ originals | Northern lights, Terrain flight, Black hole, Jellyfish, Fireworks over the city, Koi pond, Blue planet, Clockwork, Blue morpho, Lighthouse |
 | Diagnostics | Device stats |
 
 Choose a favorite, build a slideshow, adjust brightness and speed, rotate the screen or pause a scene. Each scene has a button next to its name on **Control**. Tap it to play a short effect, tap again to restart it. A thin progress bar tracks the effect. Pause freezes the action. The slideshow waits for the effect to finish, and manual navigation clears it.
+
+![Koi pond, Blue planet, Clockwork, Blue morpho and Lighthouse with their interactive effects](docs/new-scenes.gif)
+
+Open **Gallery → Clockpit+** to find the five scenes shown above. For example, select **Lighthouse** and tap **Thunderstorm** on **Control** to see lightning strike the sea. The preview shows the C++ renderer's 64×64 frames before the LED brightness and color conversion.
 
 ### Interactive effects
 
@@ -62,6 +66,11 @@ At normal speed each effect runs for five seconds, except **Boost** (four second
 | Black hole | Quasar | Two jets erupt along the axis of the accretion disk. |
 | Jellyfish | Fish school | Silver and gold fish swim around the jellyfish at different depths. |
 | Fireworks over the city | Finale | A heart-shaped shell opens over a volley of fireworks and their reflections. |
+| Koi pond | Feeding time | Two koi dart toward falling food and send ripples across the pond. |
+| Blue planet | Launch | A rocket lifts off and orbits the rotating planet above the clouds. |
+| Clockwork | Exploded view | The gears lift out of the watch, turn in space and settle back into place. |
+| Blue morpho | Butterfly swarm | The wings change color as a swarm of tiny butterflies takes flight. |
+| Lighthouse | Thunderstorm | Rain and lightning sweep across the sea as the beacon turns. |
 | Device stats | Vitals | Three gauges display CPU usage, RAM usage and frame rate. |
 | Network address | Beacon | A sweeping beacon shows the current Wi-Fi signal in dBm. |
 
