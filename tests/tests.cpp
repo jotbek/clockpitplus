@@ -82,7 +82,8 @@ void new_scenes() {
     hub75::Frame packed;
     auto t = Time::now();
     for (std::string id : {"eclipse", "reef", "skyline", "santree", "koi", "planet",
-                           "clockwork", "butterfly", "lighthouse", "solar"}) {
+                           "clockwork", "butterfly", "lighthouse", "solar",
+                           "rush", "dragon", "express", "reactor", "pinball"}) {
         app.choose(id);
         std::set<std::uint32_t> frames;
         for (int ms : {0, 900, 2700, 8000, 14500, 27980, 28000, 67310, 3600000}) {
@@ -94,6 +95,59 @@ void new_scenes() {
         }
         check(frames.size()>=7,id+" insufficient motion");
     }
+}
+
+void dragon_focus() {
+    const auto t=Time::now();
+    for(int angle:{0,90,180,270}){
+        App app;
+        Renderer renderer(app);
+        app.choose("dragon");
+        app.settings.rotation=angle;
+        app.settings.autoEffect=6;
+        app.target=ScreenPoint::fromScreen(4,58,angle);
+        ++app.trigger;
+        renderer.render(t);
+        auto image=renderer.render(t+1500ms);
+        // The slit moves into the tapped quadrant after
+        // rotation. The next timed effect must look straight ahead.
+        const auto slit=angle%180 ? image.get(27,42) : image.get(21,36);
+        check(slit.r<60 && slit.b<60,
+              "pupil follows the tap on the rotated display");
+        check(image.get(32,32).r>148,"eye moved away from the centre");
+        renderer.render(t+6s);
+        image=renderer.render(t+7500ms);
+        check(app.effectRemaining==3500 && image.get(32,32).r<60,
+              "automatic dragon fire forgets the last tap");
+    }
+}
+
+void pinball_table(){
+    Frame board;
+    Input in;in.id="pinball";
+    std::set<std::uint32_t> scores;
+    int left=0,right=0;
+    for(int tick=0;tick<6000;tick+=100){
+        in.ms=tick;
+        pinball(board,in);
+        Frame digits;
+        for(int x=22;x<37;x++)for(int y=1;y<=5;y++)digits.set(x,y,board.get(x,y));
+        scores.insert(checksum(digits));
+        for(int x=6;x<53;x++)for(int y=8;y<55;y++){
+            auto c=board.get(x,y);
+            if(c.r>225 && c.g>225 && c.b>225)(x<29?left:right)++;
+        }
+    }
+    check(scores.size()>5 && left>10 && right>10,"pinball crosses the table and scores");
+    in.ms=2250;
+    pinball(board,in);
+    auto normal=board;
+    in.boost_ms=1600;
+    pinball(board,in);
+    check(normal.data!=board.data,"bonus balls enter play");
+    in.boost_ms=-1;
+    pinball(board,in);
+    check(normal.data==board.data,"pinball sampling is independent of frame order");
 }
 
 void morpho_flight() {
@@ -263,7 +317,7 @@ void pond_life(){
         const auto bait=tank::Bait::fromScreen(7,46,rotation);
         App tap;Renderer preview(tap);
         tap.choose("koi");tap.settings.rotation=rotation;tap.settings.overlay=false;
-        tap.requested=Event::Feed;tap.bait=bait;++tap.trigger;
+        tap.requested=Event::Feed;tap.target=bait;++tap.trigger;
         auto mark=preview.render(Time::now());
         check(mark.get(7,46).r>200,"tap follows panel rotation");
     }
@@ -305,9 +359,9 @@ void pond_life(){
     app.choose("koi");step(0);
     app.requested=Event::Frog;++app.trigger;step(100);
     check(app.encounter==Event::Frog && app.effectRemaining==5000,"frog starts on demand");
-    app.requested=Event::Feed;app.bait={15,48};++app.trigger;step(1700);step(2400);
+    app.requested=Event::Feed;app.target={15,48};++app.trigger;step(1700);step(2400);
     auto previous=renderer.raw;
-    app.bait={55,20};++app.trigger;step(2400);
+    app.target={55,20};++app.trigger;step(2400);
     check(renderer.meal.interrupted && renderer.meal.to.x==55,"a second tap redirects the fish");
     int moved=0;
     for(int u=0;u<64;u++)for(int v=0;v<64;v++){
@@ -1360,6 +1414,8 @@ int self_test() {
         studio();
         festive();
         new_scenes();
+        dragon_focus();
+        pinball_table();
         morpho_flight();
         pond_life();
         atlas_flights();

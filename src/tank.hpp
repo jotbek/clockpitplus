@@ -1,4 +1,5 @@
 #pragma once
+#include "screen_point.hpp"
 #include <array>
 #include <cstdint>
 
@@ -22,17 +23,7 @@ constexpr const char* name(Event event){
 }
 constexpr int duration=8000;
 
-struct Bait {
-    float x=31.5f,y=31.5f;
-    // The preview has already been rotated for the installed panel.
-    static constexpr Bait fromScreen(int x,int y,int rotation){
-        for(int i=0;i<rotation;i+=90){
-            int next=63-x;
-            x=y;y=next;
-        }
-        return {float(x),float(y)};
-    }
-};
+using Bait=ScreenPoint;
 
 struct Pose {
     Bait p;

@@ -92,6 +92,28 @@ async function test(){
           await page.locator('#pause').tap();
           await page.waitForFunction(()=>!state.paused);
         }else assert(await pond.isHidden()&&await page.locator('#pondHint').isHidden());
+        const dragon=page.locator('#dragonHint');
+        if(module.id==='dragon'){
+          await dragon.waitFor();
+          const area=page.locator('#display');
+          await area.scrollIntoViewIfNeeded();
+          const box=await area.boundingBox();
+          const [look]=await Promise.all([
+            page.waitForRequest(r=>r.url().endsWith('/api/set')&&r.method()==='POST'),
+            page.touchscreen.tap(box.x+box.width*.15,box.y+box.height*.85)
+          ]);
+          assert.deepEqual(look.postDataJSON(),{action:'firebreath',focus:[9,54]});
+          await effect.locator('#effectTime').waitFor();
+          await page.locator('#depth').tap();
+          assert(await dragon.isHidden());
+          await page.locator('#depth').tap();
+          await dragon.waitFor();
+          await page.locator('#pause').tap();
+          await page.waitForFunction(()=>state.paused);
+          assert(await dragon.isHidden());
+          await page.locator('#pause').tap();
+          await page.waitForFunction(()=>!state.paused);
+        }else assert(await dragon.isHidden());
         assert(await effect.evaluate(b=>document.documentElement.scrollWidth===window.innerWidth&&
           b.scrollWidth<=b.clientWidth+1&&document.getElementById('now').getBoundingClientRect().right<=b.getBoundingClientRect().left+1),
           module.id+' on '+language+' at '+width);
@@ -108,7 +130,7 @@ async function test(){
     await page.waitForFunction(()=>state.effect_remaining_ms===0);
     assert(await page.locator('#effectTime').isHidden());
     assert.deepEqual(errors,[]);
-    console.log('PASS ',initial.modules.length,'scenes, aquarium and pond visits, tap feeding, both languages, narrow screens and replay');
+    console.log('PASS ',initial.modules.length,'scenes, aquarium and pond visits, tap feeding and dragon focus, both languages, narrow screens and replay');
   }finally{await browser.close()}
 }
 test().catch(error=>{console.error(error);process.exitCode=1});

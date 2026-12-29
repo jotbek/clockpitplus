@@ -193,6 +193,11 @@ void scene(Frame&f,const Input&in,const Metrics&m,const Stats&s,const std::strin
     else if(id=="butterfly")butterfly(f,in);
     else if(id=="lighthouse")lighthouse(f,in);
     else if(id=="solar")solar(f,in);
+    else if(id=="rush")rush(f,in);
+    else if(id=="dragon")dragon(f,in);
+    else if(id=="express")express(f,in);
+    else if(id=="reactor")reactor(f,in);
+    else if(id=="pinball")pinball(f,in);
     else{
         effects(f,in);
         motion(f,in);
@@ -243,7 +248,7 @@ void App::choose(const std::string& id){
     settings.id=id;settings.paused=false;settings.power=true;
     clip.reset();++generation;trigger=0;effectRemaining=0;
     requested=encounter=tank::Event::Shark;
-    bait={};
+    target={};
     autoRemaining=settings.interval()*1000;plan();
 }
 void App::step(int direction,bool automatic){
@@ -298,7 +303,7 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     bool pulse=(reset || trigger!=app.trigger) && app.trigger;
     const bool manual=pulse;
     const auto requested=app.requested;
-    const auto bait=app.bait;
+    const auto target=app.target;
     generation=app.generation; trigger=app.trigger;
     Metrics metrics=app.metrics;
     Stats stats=app.stats;
@@ -328,11 +333,12 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
     if(pulse){
         if(cfg.id=="koi"){
             const auto next=manual && requested!=tank::Event::Shark?requested:tank::Event::Feed;
-            meal.redirect(manual?bait:tank::Bait{},std::int64_t(elapsed),pond,
+            meal.redirect(manual?target:tank::Bait{},std::int64_t(elapsed),pond,
                           activated<0?-1:int(elapsed-activated));
             pond=next;
         }
         activated=elapsed;
+        if(cfg.id=="dragon")focus=manual?target:ScreenPoint{};
         if(cfg.id=="solar")route.advance(elapsed);
         if(cfg.id=="clockwork")
             aquarium.start(elapsed,manual?requested:tank::Event::Shark,!manual && cfg.aquariumMix);
@@ -363,6 +369,7 @@ Frame Renderer::render(Time::time_point now,int pwmCeiling) {
             localMillis=int(duration_cast<milliseconds>(instant-whole).count());
         }
         in.boost_ms=effect;
+        if(cfg.id=="dragon" && effect>=0)in.focus=focus;
         if(cfg.id=="koi"){in.encounter=pond;in.meal=meal;}
         if(cfg.id=="clockwork"){
             if(effect<0)in.boost_ms=aquarium.idle(elapsed,period?untilEffect*cfg.speed:1e10);

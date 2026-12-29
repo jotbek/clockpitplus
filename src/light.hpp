@@ -15,6 +15,25 @@ inline float random(unsigned n){
     n^=n>>16;n*=0x7feb352du;n^=n>>15;n*=0x846ca68bu;n^=n>>16;
     return (n>>8)*(1.f/16777216);
 }
+// Deep black between neon features prevents stray dots on the HUB75 panel.
+// The two shoulders near 132 and 200 favour the first two PWM steps after
+// the colour curve. Keep full intensity for moving lights and reflections.
+inline void neon(Frame& f){
+    static constexpr auto table=[]{
+        constexpr int stops[][2]={{0,0},{64,0},{77,21},{108,126},{130,133},
+                                  {155,140},{186,195},{218,205},{255,255}};
+        std::array<std::uint8_t,256> result{};
+        int i=0;
+        for(int x=0;x<256;x++){
+            if(x>stops[i+1][0])++i;
+            int width=stops[i+1][0]-stops[i][0];
+            int rise=stops[i+1][1]-stops[i][1];
+            result[x]=stops[i][1]+((x-stops[i][0])*rise+width/2)/width;
+        }
+        return result;
+    }();
+    for(auto& channel:f.data)channel=table[channel];
+}
 inline void dim(Frame& f,float amount) {
     const int light=int(256*unit(amount)+.5f);
     for(auto& c:f.data)c=(c*light+128)>>8;

@@ -123,6 +123,10 @@ Send `auto_effect` to `api/set` to change the default interval. Send `effect_ove
 
 `api/state` includes the settings, `auto_remaining_ms` until the next opportunity and `effect_remaining_ms` for the currently playing action. The first is a wall-time countdown that pauses with playback. The second uses animation time. Neither countdown is written to the SD card.
 
+### Pointing at the display
+
+In Dragon eye, POST `{"action":"firebreath","focus":[9,54]}` to `api/set` to aim the pupil. In Koi pond, send `{"action":"feed","bait":[9,54]}` to place food. Both use integer preview coordinates from 0 to 63 with the origin at the upper left. The device accounts for display rotation. The target applies to one effect and is not saved. Omit the point to aim at the center.
+
 ### Clock style API
 
 Set `overlay` to show the clock on animations. The standalone Clock uses `clock.face` independently of the overlay switch. Classic shares the overlay's font and size and has its own time position. Opacity applies to all faces. Device pages and temporary Studio clips keep their own layout. Send a partial `clock` object to `api/set` to update selected properties. For example, this places a digital clock near the top right.

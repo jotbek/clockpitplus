@@ -1,6 +1,6 @@
 # Clockpit+
 
-A 64×64 LED clock for the Raspberry Pi Zero 2 W. Pick one of 30 interactive scenes, design a clock face or send a short clip from your phone.
+A 64×64 LED clock for the Raspberry Pi Zero 2 W. Pick one of 35 interactive scenes, design a clock face or send a short clip from your phone.
 
 [Try the simulator](docs/setup.md#run-the-simulator) · [Wire the matrix](docs/setup.md#wire-the-matrix) · [Install on a Pi](deploy/README.md) · [User guide](docs/guide.md) · [Print the case](case/README.md)
 
@@ -8,7 +8,7 @@ A 64×64 LED clock for the Raspberry Pi Zero 2 W. Pick one of 30 interactive sce
 
 ## [Scenes](docs/guide.md#scenes-and-controls)
 
-![Koi pond, Blue planet, Aquarium, Blue morpho and Lighthouse](docs/new-scenes.gif)
+[![Neon rush, Dragon eye, Midnight express, Prism reactor and Cosmic pinball](docs/five-in-motion.gif)](docs/guide.md#five-in-motion)
 
 <p>
   <a href="docs/guide.md#aquarium"><img src="docs/aquarium.gif" width="31%" alt="A shark scatters the fish in Aquarium"></a>

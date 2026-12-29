@@ -50,6 +50,11 @@ inline constexpr Module modules[]={
     {"butterfly","Motyl Morpho","Blue morpho","plus","flutter","Butterfly swarm","Rój motyli"},
     {"lighthouse","Latarnia morska","Lighthouse","plus","storm","Thunderstorm","Burza"},
     {"solar","Układ Słoneczny","Solar journey","plus","jump","Next planet","Kolejna planeta",4000},
+    {"rush","Neonowy wyścig","Neon rush","plus","nitro","Nitro","Nitro"},
+    {"dragon","Smocze oko","Dragon eye","plus","firebreath","Dragon fire","Ogień smoka"},
+    {"express","Nocny ekspres","Midnight express","plus","skyrail","Sky rails","Lot po gwiazdach"},
+    {"reactor","Kryształowy reaktor","Prism reactor","plus","fracture","Core burst","Eksplozja rdzenia"},
+    {"pinball","Kosmiczny flipper","Cosmic pinball","plus","jackpot","Multiball jackpot","Kumulacja kul"},
     {"telemetry","Device stats","Device stats","device","vitals","Vitals","Vitals"},
     {"networkaddress","Adres sieciowy","Network address","device","beacon","Beacon","Sygnał"}
 };
@@ -157,7 +162,7 @@ struct App {
     unsigned generation=1,trigger=0;
     int effectRemaining=0,autoRemaining=0;
     tank::Event requested=tank::Event::Shark,encounter=tank::Event::Shark;
-    tank::Bait bait{};
+    ScreenPoint target{};
     Time::time_point next_slide{};
     std::atomic<bool> stop{false};
     void choose(const std::string& id);
@@ -176,6 +181,7 @@ struct Renderer {
     tank::Director aquarium;
     tank::Event pond=tank::Event::Feed;
     tank::Meal meal{};
+    ScreenPoint focus{};
     int interval=0;
     double untilEffect=0;
     bool counting=false;

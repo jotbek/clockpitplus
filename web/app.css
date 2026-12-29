@@ -120,8 +120,8 @@ main.shell {padding:var(--gap) 0 60px}
 .visits i {color:var(--visit)}
 .visits svg {width:22px;height:22px;stroke-width:1.75}
 .visits button:has(#effectTime:not([hidden])),.visits button:enabled:hover {box-shadow:inset 0 0 0 1px var(--visit)}
-#pondHint {font-size:13px;text-align:center;margin:0 auto 13px}
-#display.feedable {cursor:crosshair}
+#pondHint,#dragonHint {font-size:13px;text-align:center;margin:0 auto 13px}
+#display.targetable {cursor:crosshair}
 .transport {justify-content:space-between;margin:13px 0 16px}
 .transport button {width:46px;height:46px}
 .transport .primary {width:54px;height:54px;border-radius:50%;padding:0}

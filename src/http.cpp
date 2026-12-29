@@ -184,7 +184,7 @@ struct PlaybackChange {
     Settings settings;
     bool select,stop_clip,pulse,reschedule;
     tank::Event encounter;
-    tank::Bait bait;
+    ScreenPoint target;
 
     void publish(App& a) {
         if(!settings.power || !settings.brightness || pulse || settings.paused!=a.settings.paused)
@@ -209,7 +209,7 @@ struct PlaybackChange {
         if(pulse){
             ++a.trigger;
             a.requested=a.encounter=encounter;
-            a.bait=bait;
+            a.target=target;
             a.effectRemaining=moduleFor(a.settings.id)->duration_ms;
         }
         if(reschedule)a.plan();
@@ -218,7 +218,7 @@ struct PlaybackChange {
 PlaybackChange prepare(Settings s,const J& j,int maxBrightness,bool loading=false) {
     keys(j,{"id","brightness","speed","overlay","power","paused","rotation",
             "slideshow","playlist","action","clock","details","weather_location","auto_effect","effect_overrides",
-            "aquarium_mix","bait","positions","position_module"});
+            "aquarium_mix","bait","focus","positions","position_module"});
     const auto period=[](const J& item){
         int seconds=integer(item,0,3600);
         check(!seconds || seconds>=5);
@@ -271,11 +271,14 @@ PlaybackChange prepare(Settings s,const J& j,int maxBrightness,bool loading=fals
         const auto& visits=s.id=="clockwork"?tank::events:tank::pondEvents;
         for(auto e:visits)if(action==tank::name(e)){encounter=e;pulse=true;}
     }
-    tank::Bait bait;
-    if(j.contains("bait")){
-        const auto& point=j.at("bait");
-        check(s.id=="koi" && action=="feed" && point.is_array() && point.size()==2);
-        bait=tank::Bait::fromScreen(integer(point.at(0),0,63),integer(point.at(1),0,63),s.rotation);
+    ScreenPoint target;
+    if(j.contains("bait") || j.contains("focus")){
+        const bool food=j.contains("bait");
+        check(food ? !j.contains("focus") && s.id=="koi" && action=="feed"
+                   : s.id=="dragon" && action=="firebreath");
+        const auto& point=j.at(food?"bait":"focus");
+        check(point.is_array() && point.size()==2);
+        target=ScreenPoint::fromScreen(integer(point.at(0),0,63),integer(point.at(1),0,63),s.rotation);
     }
     check(action.empty() || action=="next" || action=="prev" || action=="restart" ||
           action=="stop_studio" || pulse);
@@ -292,7 +295,7 @@ PlaybackChange prepare(Settings s,const J& j,int maxBrightness,bool loading=fals
     const bool select=j.contains("id") || step || action=="restart";
     const bool reschedule=select || action=="stop_studio" || j.contains("slideshow") ||
                           j.contains("playlist") || j.contains("paused") || j.contains("power");
-    return {std::move(s),select,action=="stop_studio",pulse,reschedule,encounter,bait};
+    return {std::move(s),select,action=="stop_studio",pulse,reschedule,encounter,target};
 }
 unsigned hex(char c){
     if(c>='0'&&c<='9')return c-'0';

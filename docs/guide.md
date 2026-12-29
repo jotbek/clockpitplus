@@ -55,6 +55,7 @@ Clockpit+ brings 18 scenes from [Clockpit for Pico W](https://github.com/jotbek/
 | Motion and geometry | Tunnel 3D, Pulsar 3D, Donut, Spiral, Bounce, Maze, Mandelbrot |
 | Color and simulation | Fire plasma, Game of Life, Matrix rain, Color vortex, Lava, Fireplace, Rainbow, Christmas tree 3D |
 | Clockpit+ originals | Atlas, Terrain flight, Black hole, Jellyfish, Fireworks over the city, Koi pond, Blue planet, Aquarium, Blue morpho, Lighthouse, Solar journey |
+| Arcade and fantasy | Neon rush, Dragon eye, Midnight express, Prism reactor, Cosmic pinball |
 | Diagnostics | Device stats |
 
 Choose a favorite, build a slideshow, adjust brightness and speed, rotate the screen or pause a scene. Each scene has a button next to its name on **Control**. Tap it to play a short effect, tap again to restart it. A thin progress bar tracks the effect. Pause freezes the action. The slideshow waits for the effect to finish, and manual navigation clears it.
@@ -64,6 +65,16 @@ Choose a favorite, build a slideshow, adjust brightness and speed, rotate the sc
 Open **Gallery → Clockpit+** to find the five scenes shown above. For example, select **Lighthouse** and tap **Thunderstorm** on **Control** to see lightning strike the sea. The preview shows the C++ renderer's 64×64 frames before the LED brightness and color conversion.
 
 Tap the preview label to switch modes. **Live** targets 25 FPS, **Lite** targets 6 FPS, **Eco** updates every two seconds and **Off** stops preview traffic. Browsers that report a data saver preference start in Lite. The choice is saved on this browser. Live uses losslessly compressed batches of recent frames. It skips old frames on slow connections. The preview stops when the tab is hidden. None of these modes changes the animation rate or panel timing on the Pi.
+
+### Five in motion
+
+![A sunset race, a blinking eye, a steam locomotive, a crystal cube and a pinball table, with all five actions](five-in-motion.gif)
+
+Open **Gallery → Clockpit+** and select a scene. The button next to its name on **Control** triggers the effect. Each scene also works unattended with [Auto effect](#auto-effect).
+
+Try **Dragon eye** in the flat preview. Tap or click near either edge and the pupil turns toward you as the iris lights up. The **Dragon fire** button aims straight ahead. In **Cosmic pinball** the paddles play automatically. Watch for the silver ball, then release three more with **Multiball jackpot**.
+
+The clock uses the upper corners in **Neon rush** and **Cosmic pinball** to keep the car, score and flippers visible. You can [place the overlays](#animation-overlays) separately for each scene.
 
 ### Atlas
 
@@ -156,6 +167,11 @@ At normal speed each effect runs for five seconds, except **Boost** and **Next p
 | Blue morpho | Butterfly swarm | The wings change color as a swarm of tiny butterflies takes flight. |
 | Lighthouse | Thunderstorm | Rain and lightning sweep across the sea as the beacon turns. |
 | Solar journey | Next planet | The camera flies through a burst of starlight to the next planet. |
+| Neon rush | Nitro | Twin exhaust jets light up as you pass two more cars on the winding highway. |
+| Dragon eye | Dragon fire | The pupil narrows, the iris turns molten gold and embers drift up the scales. |
+| Midnight express | Sky rails | A steam train lifts off the viaduct onto a rainbow track above the valley. |
+| Prism reactor | Core burst | The turning cube opens into 26 orbiting pieces, exposing its bright core. |
+| Cosmic pinball | Multiball jackpot | Three extra balls trace colorful paths across the bumpers. |
 | Device stats | Vitals | Three gauges display CPU usage, RAM usage and frame rate. |
 | Network address | Beacon | A sweeping beacon shows the current Wi-Fi signal in dBm. |
 

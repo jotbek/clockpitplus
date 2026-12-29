@@ -65,7 +65,8 @@ struct Face {
 bool cornerScene(const std::string& id){
     return id=="tunnel" || id=="pulsar" || id=="spiral" || id=="eclipse" ||
            id=="reef" || id=="skyline" || id=="koi" || id=="planet" ||
-           id=="clockwork" || id=="butterfly" || id=="lighthouse" || id=="solar" || id=="aurora";
+           id=="clockwork" || id=="butterfly" || id=="lighthouse" || id=="solar" || id=="aurora" ||
+           id=="rush" || id=="dragon" || id=="express" || id=="reactor" || id=="pinball";
 }
 
 ClockBounds drawTime(Frame& f,const std::tm& time,const std::string& id,const ClockStyle& style,
@@ -101,8 +102,9 @@ ClockBounds drawTime(Frame& f,const std::tm& time,const std::string& id,const Cl
         return {8,7+pad,48,29+d.h};
     }
     if(split){
-        // Keep captions and the aquarium floor visible.
-        const int x=62-d.pair(),y=(id=="solar" || id=="clockwork" || id=="aurora")?2:62-d.h;
+        // Keep captions, the aquarium floor, the road and the flippers visible.
+        const bool top=id=="solar" || id=="clockwork" || id=="aurora" || id=="rush" || id=="pinball";
+        const int x=62-d.pair(),y=top?2:62-d.h;
         avoid[0]={0,0,d.pair()+4,d.h+4};
         avoid[1]={x-2,y-2,d.pair()+4,d.h+4};
         face.shade(0,0,d.pair()+4,d.h+4);

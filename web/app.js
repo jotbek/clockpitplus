@@ -699,11 +699,11 @@ function screen() {
   else if(!Number($('brightness').value))message=tr('Jasność 0%','Brightness 0%');
   else if(!frame||error)message=tr('Czekam na obraz…','Waiting for frame…');
   put('displayMessage',message);
-  const feedable=!message&&!depth&&!$('pondVisits').hidden&&!$('effect').disabled;
-  if($('pondHint').hidden===feedable){
-    $('pondHint').hidden=!feedable;
-    $('display').classList.toggle('feedable',feedable);
-  }
+  const canAim=!message&&!depth&&!$('effect').hidden&&!$('effect').disabled;
+  const pond=canAim&&state?.id==='koi',dragon=canAim&&state?.id==='dragon';
+  if($('pondHint').hidden===pond)$('pondHint').hidden=!pond;
+  if($('dragonHint').hidden===dragon)$('dragonHint').hidden=!dragon;
+  $('display').classList.toggle('targetable',pond||dragon);
   put('feedLabel',preview==='live'?tr('Na żywo','Live'):preview==='lite'?'Lite':preview==='eco'?'Eco':tr('Podgląd','Preview'));
   $('feed').classList.toggle('live',online&&preview!=='off'&&state.power&&!error);
   $('feedMode').value=preview;
@@ -824,12 +824,13 @@ $('depth').onclick=()=>{
 };
 $('stage').onpointerdown=e=>{
   if(!e.isPrimary||e.button!==0)return;
-  gesture={x:e.clientX,y:e.clientY,angle,feed:e.target===$('display')&&!$('pondHint').hidden};
+  const aim=e.target===$('display')&&e.target.classList.contains('targetable');
+  gesture={x:e.clientX,y:e.clientY,angle,target:aim?state.id:null};
   $('stage').setPointerCapture(e.pointerId);
 };
 $('stage').onpointermove=e=>{
   if(!gesture)return;
-  if(Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>9)gesture.feed=false;
+  if(Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>9)gesture.target=null;
   if(!depth)return;
   angle=Math.max(-65,Math.min(65,gesture.angle+(e.clientX-gesture.x)*.5));
   $('stage').style.setProperty('--angle',angle+'deg');
@@ -838,11 +839,12 @@ $('stage').onpointerup=e=>{
   if(!gesture)return;
   const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
   if(!depth&&Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.6)$(dx>0?'prev':'next').click();
-  else if(gesture.feed&&!$('pondHint').hidden&&Math.hypot(dx,dy)<=9){
+  else if(gesture.target&&gesture.target===state?.id&&$('display').classList.contains('targetable')&&Math.hypot(dx,dy)<=9){
     const box=$('display').getBoundingClientRect();
     const x=Math.floor(64*(e.clientX-box.left)/box.width);
     const y=Math.floor(64*(e.clientY-box.top)/box.height);
-    if(x>=0&&x<64&&y>=0&&y<64)send({action:'feed',bait:[x,y]});
+    if(x>=0&&x<64&&y>=0&&y<64)send(gesture.target==='koi'
+      ?{action:'feed',bait:[x,y]}:{action:'firebreath',focus:[x,y]});
   }
   gesture=null;
 };

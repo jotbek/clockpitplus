@@ -147,7 +147,8 @@ class SimulatorAPI(unittest.TestCase):
         actions = {module["action"] for module in modules}
         self.assertEqual(len(actions), len(ids))
         self.assertFalse(actions & {"", "prev", "next", "stop_studio", "restart"})
-        self.assertGreaterEqual(len(ids), 30)
+        self.assertGreaterEqual(len(ids), 35)
+        self.assertTrue({"rush", "dragon", "express", "reactor", "pinball"}.issubset(ids))
         self.assertTrue({"eclipse","reef","skyline","koi","planet","clockwork","butterfly","lighthouse","solar"}.issubset(ids))
         self.request("/api/thumb/unknown", status=404)
         self.change(power=False)
@@ -422,6 +423,24 @@ class SimulatorAPI(unittest.TestCase):
                 for invalid in ({"action": "fry"}, {"action": "feed", "bait": [0, 63]}):
                     self.request("/api/set", invalid, 400)
                 self.assertEqual(self.change(action="feed")["aquarium_event"], "feed")
+
+    def test_dragon_focus(self):
+        with tempfile.TemporaryDirectory(prefix="clockpit-focus-") as temp:
+            with self.simulator(Path(temp)):
+                self.change(id="dragon")
+                for rotation in (0, 90, 180, 270):
+                    r = self.request("/api/set", {"action": "firebreath", "rotation": rotation, "focus": [1, 62]})
+                    self.assertEqual(r["rotation"], rotation)
+                    self.assertGreater(r["effect_remaining_ms"], 0)
+                    self.assertNotIn("focus", r)
+                for bad in (None, {}, [5], [1, 2, 3], [7, -1], [64, 12], [1.5, 23], [2, True]):
+                    self.request("/api/set", {"action": "firebreath", "focus": bad}, 400)
+                self.request("/api/set", {"action": "firebreath", "bait": [2, 3]}, 400)
+                self.request("/api/set", {"focus": [2, 3]}, 400)
+                self.change(id="koi")
+                self.request("/api/set", {"action": "feed", "focus": [9, 3]}, 400)
+                self.request("/api/set", {"action": "feed", "focus": [9, 3], "bait": [5, 9]}, 400)
+                self.request("/api/set", {"action": "firebreath", "focus": [2, 9]}, 400)
 
     def test_auto_effects(self):
         with tempfile.TemporaryDirectory(prefix="clockpit-api-") as temp:

@@ -4,7 +4,8 @@ CXXFLAGS ?= -O3 -march=native
 CXXFLAGS += -ffp-contract=off -std=c++17 -Wall -Wextra -Wpedantic -pthread -MMD -MP
 LDLIBS += $(shell pkg-config --libs cpp-httplib) -lcrypto -lz -pthread
 scenes = effects.o motion.o showcase.o atlas.o reef.o eclipse.o skyline.o christmas.o \
-         koi.o planet.o aquarium.o butterfly.o lighthouse.o reactions.o faces.o solar.o
+         koi.o planet.o aquarium.o butterfly.o lighthouse.o reactions.o faces.o solar.o \
+         rush.o dragon.o express.o reactor.o pinball.o
 objects = $(addprefix build/,$(scenes) metrics.o weather.o badges.o clock_face.o game.o renderer.o panel.o http.o main.o tests.o)
 
 .PHONY: all test simulate pwm monitor game
